@@ -817,32 +817,59 @@ function legend(t){
     h+=`<div class="lg2"><span class="lgn">校准RSI 14</span> <b style="color:${r.rsiColor[i]||"#fff"}">RSI ${f(r.rsi[i])}</b><b style="color:#FFEB3B">中枢 ${f(r.centerFast[i])}</b><b style="color:#ccc">z ${Number.isFinite(z)?(z>0?"+":"")+z.toFixed(2):"—"}</b><span class="lgn">±2σ ${f(r.lower2[i])}/${f(r.upper2[i])}</span>${last?`<span class="lgn">最近信号 <b style="color:${last.color}">${last.text} ${last.zh}</b> ${C.length-1-last.i}根前</span>`:""}</div>`; }
   $("legend").innerHTML=h;
 }
+/* K 线渐进加载：先拉最近 FIRST_BARS 根马上画出（含指标），再后台补齐到 5000 根并无缝替换，不改变当前缩放/位置。
+   最近看过的几个 品种+周期 的完整 K 线缓存在内存里，切回去时立即显示，再补最新一段。切换时旧的后台加载自动作废。 */
+const FIRST_BARS = 300, FULL_BARS = 5000, CACHE_MAX = 8;
+const barCache = new Map(); // key "coin|iv" -> bars
+function cachePut(key, bars){ if(!key||!bars.length) return; barCache.delete(key); barCache.set(key, bars.slice()); while(barCache.size>CACHE_MAX) barCache.delete(barCache.keys().next().value); }
+function mergeBars(...lists){ const m=new Map(); for(const l of lists) for(const b of l) m.set(b.time,b); return [...m.values()].sort((a,b)=>a.time-b.time); }
+async function fetchHL(it, ivSec, n){
+  const now=Date.now();
+  const raw=await info({type:"candleSnapshot",req:{coin:it.coin,interval:S.iv,startTime:now-ivSec*1000*n,endTime:now}});
+  return applySplitCut(it.coin, raw.map(hlBar), ivSec);
+}
+function showBars(bars, keepView){
+  const ts=chart.timeScale(), oldFirst=S.candles.length?S.candles[0].time:null, range=keepView?ts.getVisibleLogicalRange():null;
+  S.candles=bars;
+  const lastPx=bars.length?bars[bars.length-1].close:1, d=dec(lastPx);
+  if(d!==S.dec){ S.dec=d; cs.applyOptions({priceFormat:{type:"price",precision:d,minMove:Math.pow(10,-d)}}); }
+  setChartData(); chartMsg(bars.length?"":"暂无 K 线数据");
+  const n=bars.length;
+  if(range&&oldFirst!=null){ const shift=bars.findIndex(b=>b.time>=oldFirst); ts.setVisibleLogicalRange({from:range.from+Math.max(0,shift),to:range.to+Math.max(0,shift)}); }
+  else ts.setVisibleLogicalRange({from:Math.max(0,n-((window.HL_CFG&&HL_CFG.bars)||160)),to:n+6});
+}
 async function loadCandles(){
+  if(S.fullLoaded&&S.candles.length&&S.curKey) cachePut(S.curKey,S.candles); // 离开前把当前完整数据（含实时更新）存起来
   const tok=++S.loadToken, it=findItem(S.sel), ivSec=IVS.find(x=>x[0]===S.iv)[1];
-  S.loading=true; S.candles=[]; setChartData(); chartMsg("加载中…");
+  const key=it.coin?it.coin+"|"+S.iv:null; S.curKey=key; S.fullLoaded=false;
+  const cached=key&&barCache.get(key);
+  S.loading=true;
   try{
-    let bars=[];
     if(it.coin){
-      const now=Date.now();
-      const raw=await info({type:"candleSnapshot",req:{coin:it.coin,interval:S.iv,startTime:now-ivSec*1000*5000,endTime:now}});
-      bars=applySplitCut(it.coin, raw.map(hlBar), ivSec);
+      if(cached){ // 缓存命中：立即显示，再补最近一段
+        S.loading=false; S.dec=null; showBars(cached,false); markUpd();
+        const recent=await fetchHL(it,ivSec,FIRST_BARS); if(tok!==S.loadToken) return;
+        showBars(mergeBars(S.candles,recent).slice(-FULL_BARS),true);
+      }else{
+        S.candles=[]; setChartData(); chartMsg("加载中…");
+        const recent=await fetchHL(it,ivSec,FIRST_BARS); if(tok!==S.loadToken) return;
+        S.loading=false; S.dec=null; showBars(recent,false); markUpd();
+        const full=await fetchHL(it,ivSec,FULL_BARS); if(tok!==S.loadToken) return;
+        showBars(mergeBars(full,S.candles).slice(-FULL_BARS),true); // 后台补齐；实时推送的新 K 线优先
+      }
+      cachePut(key,S.candles);
     }else{
+      S.candles=[]; setChartData(); chartMsg("加载中…");
       if(IS_FILE) throw new Error("外部行情需用「打开面板.command」启动后才能加载");
       const map={"1m":["1m","7d"],"5m":["5m","60d"],"15m":["15m","60d"],"1h":["60m","730d"],"4h":["60m","730d"],"1d":["1d","10y"]}[S.iv];
       const r=await yf(it.ext,map[0],map[1]), q=r.indicators.quote[0];
-      bars=r.timestamp.map((t,i)=>({time:t+TZ_SHIFT,open:q.open[i],high:q.high[i],low:q.low[i],close:q.close[i],vol:q.volume[i]||0})).filter(b=>b.close!=null&&b.open!=null);
+      let bars=r.timestamp.map((t,i)=>({time:t+TZ_SHIFT,open:q.open[i],high:q.high[i],low:q.low[i],close:q.close[i],vol:q.volume[i]||0})).filter(b=>b.close!=null&&b.open!=null);
       if(S.iv==="4h") bars=aggregate(bars,14400);
+      if(tok!==S.loadToken) return;
+      S.loading=false; S.dec=null; showBars(mergeBars(bars),false); markUpd();
     }
-    if(tok!==S.loadToken) return;
-    S.loading=false;
-    const seen=new Map(); bars.forEach(b=>seen.set(b.time,b)); S.candles=[...seen.values()].sort((a,b)=>a.time-b.time);
-    const lastPx=S.candles.length?S.candles[S.candles.length-1].close:1;
-    S.dec=dec(lastPx);
-    cs.applyOptions({priceFormat:{type:"price",precision:S.dec,minMove:Math.pow(10,-S.dec)}});
-    setChartData(); chartMsg(S.candles.length?"":"暂无 K 线数据");
-    const n=S.candles.length; chart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-((window.HL_CFG&&HL_CFG.bars)||160)),to:n+6});
-    markUpd();
-  }catch(e){ if(tok===S.loadToken){ S.loading=false; chartMsg("K 线加载失败："+e.message); } }
+    S.fullLoaded=true;
+  }catch(e){ if(tok===S.loadToken){ S.loading=false; S.fullLoaded=true; if(!S.candles.length) chartMsg("K 线加载失败："+e.message); else console.warn("后台补齐失败",e); } }
 }
 function aggregate(bars,sec){
   const out=[]; let cur=null;
