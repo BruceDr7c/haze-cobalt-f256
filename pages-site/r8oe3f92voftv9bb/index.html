@@ -472,6 +472,14 @@ const IVS = [["1m",60],["5m",300],["15m",900],["1h",3600],["4h",14400],["1d",864
 /* MA/EMA 压力支撑带 v2：参数取自 Wickline 图表里已安装的实例（hl-seed.js，脚本 id rpq8w1d5） */
 const V2_PARAMS = {in0:20,in1:50,in2:200,in3:5,in4:true,in5:true,in6:true,in7:true,in8:true,in9:true,in10:true,in11:2,in12:14,in13:0.3,in14:5,in15:60,in16:6,in17:true,in18:0.5,in19:false};
 const IS_FILE = location.protocol === "file:";
+/* 拆股截断：该时间（UTC 毫秒，拆股后第一笔成交）之前的 K 线全部丢弃，不做复权。
+   规则：只保留“结束时间晚于截断点”的 K 线，所以 4h/1d 等包含首笔成交的那根会保留。
+   xyz:SNDK：SanDisk 8 拆 1，2026-11-19 美股收盘后生效；HL 停盘后首笔成交 2026-11-20 09:05 北京时间（01:05 UTC）@92.583，前一根收 753.69 */
+const SPLIT_CUTOFF = { "xyz:SNDK": Date.UTC(2026,10,20,1,5) };
+function applySplitCut(coin, bars, ivSec){
+  const cut=SPLIT_CUTOFF[coin]; if(!cut) return bars;
+  return bars.filter(b=>(b.time-TZ_SHIFT+ivSec)*1000>cut);
+}
 
 /* ================= 工具 ================= */
 const $ = id => document.getElementById(id);
@@ -817,7 +825,7 @@ async function loadCandles(){
     if(it.coin){
       const now=Date.now();
       const raw=await info({type:"candleSnapshot",req:{coin:it.coin,interval:S.iv,startTime:now-ivSec*1000*5000,endTime:now}});
-      bars=raw.map(hlBar);
+      bars=applySplitCut(it.coin, raw.map(hlBar), ivSec);
     }else{
       if(IS_FILE) throw new Error("外部行情需用「打开面板.command」启动后才能加载");
       const map={"1m":["1m","7d"],"5m":["5m","60d"],"15m":["15m","60d"],"1h":["60m","730d"],"4h":["60m","730d"],"1d":["1d","10y"]}[S.iv];
