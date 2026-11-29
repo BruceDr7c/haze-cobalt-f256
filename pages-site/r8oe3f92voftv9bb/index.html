@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<link rel="preconnect" href="https://api.hyperliquid.xyz" crossorigin>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111111">
 <meta name="mobile-web-app-capable" content="yes">
@@ -493,10 +494,25 @@ function fmtBig(v){if(v==null||isNaN(v))return "—";v=+v;const a=Math.abs(v);
 function fmtPct(v,d=2){if(v==null||isNaN(v))return "—";return (v>0?"+":"")+(v*100).toFixed(d)+"%"}
 const cls = v => v>0?"up":v<0?"down":"";
 function fmtSz(v){v=+v;const a=Math.abs(v);return a>=1000?fmtBig(v):a>=1?v.toFixed(3).replace(/\.?0+$/,""):v.toPrecision(3)}
-async function info(body){
-  const r = await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+async function info(body, signal){
+  const r = await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal});
   if(!r.ok) throw new Error("HTTP "+r.status);
   return r.json();
+}
+/* 走已连上的 WebSocket 发 info 请求（HL 的 post 方法）：没有 CORS 预检（HTTP 每次多一个往返），复用现有连接。
+   WS 没连上、出错或 4 秒没回，自动退回 HTTP。 */
+function infoFast(body, signal){
+  if(!(WS.sock&&WS.sock.readyState===1)) return info(body,signal);
+  return new Promise((res,rej)=>{
+    const id=++WS.postId; let done=false, t=null;
+    const end=()=>{ done=true; clearTimeout(t); WS.pend.delete(id); if(signal) signal.removeEventListener("abort",ab); };
+    const fallback=()=>{ if(done) return; end(); info(body,signal).then(res,rej); };
+    const ab=()=>{ if(done) return; end(); rej(new DOMException("aborted","AbortError")); };
+    if(signal){ if(signal.aborted) return ab(); signal.addEventListener("abort",ab,{once:true}); }
+    t=setTimeout(fallback,4000);
+    WS.pend.set(id,{ok:v=>{ if(done) return; end(); res(v); }, err:fallback});
+    WS.send({method:"post",id,request:{type:"info",payload:body}});
+  });
 }
 const dexOf = c => c && c.includes(":") ? c.split(":")[0] : "";
 const allItems = WATCHLIST.flatMap(g=>g.items);
@@ -530,6 +546,8 @@ function renderWatch(){
   }
   el.innerHTML=h;
   el.querySelectorAll(".row:not(.na)").forEach(r=>r.onclick=()=>select(r.dataset.k));
+  if(!(window.HL_CFG&&HL_CFG.mobile)) el.querySelectorAll(".row:not(.na)").forEach(r=>{ let ht; // 鼠标停留 60ms 就预取，点下去时数据多半已到
+    r.onmouseenter=()=>{ clearTimeout(ht); ht=setTimeout(()=>pfHover(r.dataset.k),60); }; r.onmouseleave=()=>clearTimeout(ht); });
 }
 function css(k){return k.replace(/[^a-zA-Z0-9]/g,"_")}
 const lastShown={};
@@ -593,7 +611,7 @@ async function loadExtQuotes(){
 
 /* ================= WebSocket ================= */
 const WS = {
-  sock:null, subs:new Map(), backoff:1000, pingT:null, lastMsg:0,
+  sock:null, subs:new Map(), backoff:1000, pingT:null, lastMsg:0, postId:0, pend:new Map(),
   key:s=>JSON.stringify(s),
   sub(s){const k=this.key(s); if(this.subs.has(k))return; this.subs.set(k,s); this.send({method:"subscribe",subscription:s});},
   unsub(s){const k=this.key(s); if(!this.subs.has(k))return; this.subs.delete(k); this.send({method:"unsubscribe",subscription:s});},
@@ -607,7 +625,7 @@ const WS = {
       clearInterval(this.pingT); this.pingT=setInterval(()=>{ this.send({method:"ping"});
         if(Date.now()-this.lastMsg>45000){ try{ws.close()}catch(e){} } },20000); };
     ws.onmessage=e=>{ this.lastMsg=Date.now(); let m; try{m=JSON.parse(e.data)}catch(_){return} onWs(m); };
-    ws.onclose=()=>{ clearInterval(this.pingT); if(this.sock!==ws) return;
+    ws.onclose=()=>{ clearInterval(this.pingT); for(const p of [...this.pend.values()]) p.err(); if(this.sock!==ws) return;
       this.status("bad","已断开，"+Math.round(this.backoff/1000)+" 秒后重连");
       setTimeout(()=>this.connect(),this.backoff); this.backoff=Math.min(this.backoff*2,15000); };
     ws.onerror=()=>{ try{ws.close()}catch(e){} };
@@ -620,6 +638,7 @@ function onWs(m){
       markUpd(); scheduleRows(); break; }
     case "candle": if(d&&d.s===S.selCoin&&d.i===S.iv&&!S.loading) onCandle(d); break;
     case "l2Book": if(d&&d.coin===S.selCoin){ renderBook(d); markUpd(); } break;
+    case "post": { const p=d&&WS.pend.get(d.id); if(p){ const r=d.response; if(r&&r.type==="info"&&r.payload) p.ok(r.payload.data); else p.err(); } break; }
   }
 }
 let rowsPending=false;
@@ -644,6 +663,7 @@ function initChart(){
   chart.priceScale("vol").applyOptions({scaleMargins:{top:.82,bottom:0}});
   V2.markersApi=LWC.createSeriesMarkers(cs,[]);
   chart.subscribeCrosshairMove(p=>legend(p&&p.time?p.time:null));
+  watchHistoryEdge();
 }
 function chartMsg(t){const e=$("chartMsg");e.style.display=t?"flex":"none";e.textContent=t||"";}
 
@@ -662,13 +682,14 @@ class BandFill {
     if(!arrays||!this.series||!this.chart) return;
     const {a,b}=arrays; const ts=this.chart.timeScale(); const range=ts.getVisibleLogicalRange();
     if(!range||!a||!a.length) return;
-    const from=Math.max(0,Math.floor(range.from)-1), to=Math.min(a.length-1,Math.ceil(range.to)+1);
+    const o=R.offC; // 图表逻辑序号 i 对应全部 K 线的第 i+o 根（先画尾部时 o>0）
+    const from=Math.max(0,Math.floor(range.from)-1), to=Math.min(a.length-1-o,Math.ceil(range.to)+1);
     target.useMediaCoordinateSpace(({context:ctx})=>{
       let run=[], runColor=null;
       const flush=()=>{ if(run.length>1){ ctx.beginPath(); run.forEach(([x,ya],k)=>(k?ctx.lineTo(x,ya):ctx.moveTo(x,ya)));
           for(let k=run.length-1;k>=0;k--) ctx.lineTo(run[k][0],run[k][2]); ctx.closePath(); ctx.fillStyle=runColor; ctx.fill(); } run=[]; };
       for(let i=from;i<=to;i++){
-        const va=a[i], vb=b[i];
+        const va=a[i+o], vb=b[i+o];
         if(!Number.isFinite(va)||!Number.isFinite(vb)){ flush(); runColor=null; continue; }
         const x=ts.logicalToCoordinate(i), ya=this.series.priceToCoordinate(va), yb=this.series.priceToCoordinate(vb);
         if(x==null||ya==null||yb==null){ flush(); continue; }
@@ -685,20 +706,32 @@ function v2PriceFormat(){ return {type:"price",precision:S.dec??2,minMove:Math.p
 function v2Clear(){
   for(const {prim,target} of V2.prims){ try{target.detachPrimitive(prim)}catch(e){} }
   for(const {api} of V2.series){ try{chart.removeSeries(api)}catch(e){} }
-  V2.prims=[]; V2.series=[]; V2.sig=""; V2.res=null; V2.out={}; V2.markerData=[];
+  V2.prims=[]; V2.series=[]; V2.sig=""; V2.res=null; V2.out={}; V2.markerData=[]; V2.markerAll=null;
   if(V2.markersApi) V2.markersApi.setMarkers([]);
 }
-function v2Run(){
+/* ---------- 渲染核心 ----------
+   指标永远用全部 K 线计算（结果与之前逐点一致），但图表里只放最近 TAIL_BARS 根；往左拖到边缘时再按需补更早的历史。
+   （图表库每次 setData 都要把 25 条序列的时间点整体重排，序列里点越多、切换越慢；只放最近一段，切换标的就几乎不花时间。）
+   实时推送只改最后一两根：指标照常整段重算，但图表只 update 末尾的点，不再整段 setData（手机上原来每秒卡 0.5 秒左右）。 */
+const TAIL_BARS = 600, HIST_STEP = 2000, HIST_EDGE = 40, STAB = 40;
+const R = { offC:0, offV:0, offR:0, n:0, first:null, prev:null, upTok:0 };
+const same=(a,b)=>a===b||(a!==a&&b!==b);
+function stableArr(pa,na,from,lo){ if(pa===na) return true; if(!pa||!na) return false; for(let i=Math.max(lo,from-STAB);i<from;i++) if(!same(pa[i],na[i])) return false; return true; }
+function fillSeries(api,off,pt){ const C=S.candles, a=new Array(Math.max(0,C.length-off)); for(let i=off;i<C.length;i++) a[i-off]=pt(i); api.setData(a); }
+const volPoint = x => ({time:x.time,value:x.vol,color:x.close>=x.open?"rgba(46,189,133,.35)":"rgba(246,70,93,.35)"});
+const v2Point = (plot,i) => { const v=plot.values[i], t=S.candles[i].time; return Number.isFinite(v)?{time:t,value:v}:{time:t}; };
+const rsiPoint = (key,i) => { const r=IND.cr, x=r[key][i], t=S.candles[i].time; if(!Number.isFinite(x)) return {time:t}; return key==="rsi"?{time:t,value:x,color:r.rsiColor[i]}:{time:t,value:x}; };
+function v2Compute(){
   V2.lastRun=Date.now();
   const C=S.candles;
   if(!C.length){ v2Clear(); return; }
   let res;
   try{ res=WL.run(V2_CODE, C.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.vol})), V2_PARAMS); }
-  catch(e){ console.warn("v2",e); v2Clear(); V2.err=String(e.message||e); legend(null); return; }
+  catch(e){ console.warn("v2",e); v2Clear(); V2.err=String(e.message||e); return; }
   V2.err=null;
   const sig=JSON.stringify([res.plots.map(p=>[p.key,p.type,p.width]),res.fills.map(f=>[f.from,f.to])]);
   if(sig!==V2.sig){
-    v2Clear(); V2.sig=sig;
+    v2Clear(); V2.sig=sig; V2.rebuilt=true; V2.fmtDec=S.dec;
     for(const plot of res.plots){
       const opts={color:plot.color,priceLineVisible:false,lastValueVisible:plot.type!=="dots",priceFormat:v2PriceFormat(),
         lineWidth:plot.width??2,crosshairMarkerRadius:3,visible:V2.on};
@@ -708,31 +741,35 @@ function v2Run(){
     const first=V2.series[0]&&V2.series[0].api;
     if(first) V2.prims=res.fills.map(f=>{ const prim=new BandFill(()=>{ const a=V2.out[f.from], b=V2.out[f.to]; return a&&b?{a,b}:null; }, f); prim.hidden=!V2.on; first.attachPrimitive(prim); return {prim,target:first}; });
   }else{
-    V2.series.forEach((s,k)=>{ s.plot=res.plots[k]; s.api.applyOptions({color:res.plots[k].color,priceFormat:v2PriceFormat()}); });
+    const fmtChanged=V2.fmtDec!==S.dec; V2.fmtDec=S.dec;
+    V2.series.forEach((s,k)=>{ const p=res.plots[k]; if(fmtChanged||p.color!==s.plot.color) s.api.applyOptions({color:p.color,priceFormat:v2PriceFormat()}); s.plot=p; });
   }
   V2.res=res; V2.out=Object.fromEntries(res.plots.map(p=>[p.key,p.values]));
-  for(const {plot,api} of V2.series) api.setData(C.map((c,i)=>{ const v=plot.values[i]; return Number.isFinite(v)?{time:c.time,value:v}:{time:c.time}; }));
-  V2.markerData=res.markers.filter(m=>C[m.i]).map(m=>({time:C[m.i].time,position:m.position,shape:m.shape,color:m.color,text:m.text,size:m.size}));
-  v2Sync(); legend(null);
+  V2.markerAll=res.markers.filter(m=>C[m.i]);
 }
+function v2MarkerData(){ const C=S.candles; return V2.markerAll? V2.markerAll.filter(m=>m.i>=R.offC&&C[m.i]).map(m=>({time:C[m.i].time,position:m.position,shape:m.shape,color:m.color,text:m.text,size:m.size})) : []; }
+function v2Paint(off){ R.offV=off; V2.rebuilt=false; for(const s of V2.series) fillSeries(s.api,off,i=>v2Point(s.plot,i)); V2.markerData=v2MarkerData(); v2Sync(); }
+function v2Run(){ v2Compute(); v2Paint(R.offC); legend(null); }
 function v2Sync(){
   for(const {api} of V2.series) api.applyOptions({visible:V2.on});
   for(const {prim} of V2.prims) prim.setHidden(!V2.on);
   if(V2.markersApi) V2.markersApi.setMarkers(V2.on?V2.markerData:[]);
 }
-function v2Schedule(){ // 实时 K 线更新时重算（与 Wickline 一样整段重跑），最多每秒一次
+function v2Schedule(from){ // 实时 K 线更新时重算（与 Wickline 一样整段重算），最多每秒一次；图表只更新变动的末尾
+  V2.dirty=Math.min(V2.dirty??Infinity, from??0);
   if(V2.timer) return;
   const wait=Math.max(0,1000-(Date.now()-V2.lastRun));
-  V2.timer=setTimeout(()=>{ V2.timer=null; v2Run(); indRunAll(); }, wait);
+  V2.timer=setTimeout(()=>{ V2.timer=null; const f=V2.dirty; V2.dirty=null; refreshFrom(f); }, wait);
 }
+function cancelPending(){ clearTimeout(V2.timer); V2.timer=null; V2.dirty=null; R.upTok++; }
 
 /* ---------- TV 指标：K 线阶段 / ATR 矩阵 / 校准 RSI ---------- */
 const IND = { stage:LS.get("indStage",true), atr:LS.get("indAtr",false), rsi:LS.get("indRsi",true),
-  st:null, am:null, atrLines:[], cr:null, rsiSeries:[], rsiPrims:[], rsiLines:[], rsiMarkers:null };
+  st:null, am:null, atrLines:[], cr:null, rsiSeries:[], rsiPrims:[], rsiLines:[], rsiMarkers:null, rsiNew:false };
 function stageCalc(){ IND.st = IND.stage && S.candles.length ? TV.stage(S.candles) : null; }
 function candlePoint(x,i){ const p={time:x.time,open:x.open,high:x.high,low:x.low,close:x.close};
   if(IND.st&&IND.st.color[i]){ const c=IND.st.color[i]; p.color=c; p.wickColor=c; p.borderColor=c; } return p; }
-function stageApply(){ stageCalc(); const C=S.candles; cs.setData(C.map(candlePoint)); }
+function stageApply(){ stageCalc(); fillSeries(cs,R.offC,i=>candlePoint(S.candles[i],i)); if(R.prev) R.prev.st=IND.st&&IND.st.color; }
 function atrClear(){ for(const l of IND.atrLines){ try{cs.removePriceLine(l)}catch(e){} } IND.atrLines=[]; IND.am=null; }
 function atrRun(){
   if(!IND.atr||S.candles.length<2){ atrClear(); return; }
@@ -751,12 +788,12 @@ function rsiClear(){
   try{ if(chart.panes().length>1) chart.removePane(1); }catch(e){}
   $("chartBox").classList.remove("withRsi");
 }
-function rsiRun(){
+function rsiCompute(){
   const C=S.candles;
-  if(!IND.rsi||C.length<20){ rsiClear(); return; }
+  if(!IND.rsi||C.length<20){ rsiClear(); return false; }
   const r=TV.calRsi(C); IND.cr=r;
   const P=TV.pcol, N=TV.cnew;
-  if(!IND.rsiSeries.length){
+  if(!IND.rsiSeries.length){ IND.rsiNew=true;
     $("chartBox").classList.add("withRsi");
     const fmt={type:"price",precision:2,minMove:0.01};
     const mk=(key,color,width,extra={})=>{ const api=chart.addSeries(LWC.LineSeries,{color,lineWidth:width,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:fmt,autoscaleInfoProvider:()=>({priceRange:{minValue:0,maxValue:100}}),...extra},1); IND.rsiSeries.push({key,api}); return api; };
@@ -773,19 +810,68 @@ function rsiRun(){
     try{ rs.priceScale().applyOptions({scaleMargins:{top:.08,bottom:.06}}); }catch(e){}
     try{ const ps=chart.panes(); ps[0].setStretchFactor(0.74); ps[1].setStretchFactor(0.26); }catch(e){}
   }
-  for(const {key,api} of IND.rsiSeries){
-    const v=r[key];
-    api.setData(C.map((c,i)=>{ const x=v[i]; if(!Number.isFinite(x)) return {time:c.time}; return key==="rsi"?{time:c.time,value:x,color:r.rsiColor[i]}:{time:c.time,value:x}; }));
-  }
-  IND.rsiMarkers.setMarkers(r.signals.filter(s=>C[s.i]).map(s=>({time:C[s.i].time,position:s.pos,shape:s.shape,color:s.color,text:s.text,size:0.6})));
+  return true;
 }
+function rsiMarkers(){ const C=S.candles, r=IND.cr; if(!r||!IND.rsiMarkers) return;
+  IND.rsiMarkers.setMarkers(r.signals.filter(s=>C[s.i]&&s.i>=R.offR).map(s=>({time:C[s.i].time,position:s.pos,shape:s.shape,color:s.color,text:s.text,size:0.6}))); }
+function rsiPaint(off){ R.offR=off; IND.rsiNew=false; if(!IND.cr) return; for(const {key,api} of IND.rsiSeries) fillSeries(api,off,i=>rsiPoint(key,i)); rsiMarkers(); }
+function rsiRun(){ if(rsiCompute()) rsiPaint(R.offC); if(R.prev) R.prev.cr=IND.cr; }
 function indRunAll(){ atrRun(); rsiRun(); legend(null); }
-
-function setChartData(){
-  const C=S.candles;
-  stageCalc(); cs.setData(C.map(candlePoint));
-  vs.setData(C.map(x=>({time:x.time,value:x.vol,color:x.close>=x.open?"rgba(46,189,133,.35)":"rgba(246,70,93,.35)"})));
-  v2Run(); indRunAll();
+function computeAll(){ stageCalc(); v2Compute(); atrRun(); rsiCompute(); }
+function snap(){ return {st:IND.st&&IND.st.color, v2:V2.out, cr:IND.cr}; }
+/* 全量画：从第 off 根开始交给图表 */
+function paintFull(off){
+  const C=S.candles; R.upTok++;
+  R.offC=off; R.n=C.length; R.first=C.length?C[off].time:null;
+  fillSeries(cs,off,i=>candlePoint(C[i],i)); fillSeries(vs,off,i=>volPoint(C[i]));
+  v2Paint(off); rsiPaint(off);
+  R.prev=snap(); legend(null);
+}
+/* 往左拖/缩小到已画部分的边缘时，再把更早的 HIST_STEP 根交给图表（一直可以拖到全部 5000 根） */
+function expandHistory(){
+  const C=S.candles; if(R.offC<=0||!C.length) return;
+  const ts=chart.timeScale(), range=ts.getVisibleLogicalRange(), off=Math.max(0,R.offC-HIST_STEP), sh=R.offC-off;
+  fillSeries(cs,off,i=>candlePoint(C[i],i)); fillSeries(vs,off,i=>volPoint(C[i]));
+  R.offC=off; R.first=C[off].time; v2Paint(off); rsiPaint(off);
+  if(range) ts.setVisibleLogicalRange({from:range.from+sh,to:range.to+sh});
+}
+function watchHistoryEdge(){
+  chart.timeScale().subscribeVisibleLogicalRangeChange(r=>{
+    if(!r||r.from>=HIST_EDGE||R.offC<=0||R.expT) return;
+    R.expT=requestAnimationFrame(()=>{ R.expT=0; const q=chart.timeScale().getVisibleLogicalRange(); if(q&&q.from<HIST_EDGE) expandHistory(); });
+  });
+}
+/* 加载中：清空数据但保留所有序列和 RSI 副图（不触发重排、不重建序列） */
+function clearData(){
+  cancelPending();
+  S.candles=[]; IND.st=null; IND.cr=null; atrClear();
+  V2.res=null; V2.out={}; V2.markerAll=null; V2.markerData=[];
+  cs.setData([]); vs.setData([]);
+  for(const s of V2.series) s.api.setData([]);
+  for(const s of IND.rsiSeries) s.api.setData([]);
+  if(V2.markersApi) V2.markersApi.setMarkers([]); if(IND.rsiMarkers) IND.rsiMarkers.setMarkers([]);
+  R.offC=R.offV=R.offR=0; R.n=0; R.first=null; R.prev=null; legend(null);
+}
+function setChartData(){ cancelPending(); computeAll(); paintFull(0); } // 兼容：整段计算 + 整段画
+/* 增量刷新：K 线从第 from 根起有变化（追加或改最后一根）。旧点不变的序列只 update 末尾，否则该序列整段重画 */
+function refreshFrom(from){
+  const C=S.candles, n=C.length; if(!n) return;
+  computeAll();
+  const P=R.prev;
+  if(!(P&&from!=null&&R.n>0&&from>=R.n-1&&n>=R.n&&C[R.offC]&&C[R.offC].time===R.first)){ paintFull(R.offC<n?R.offC:0); return; }
+  const start=Math.min(from,R.n), upd=(api,pt)=>{ for(let i=start;i<n;i++) api.update(pt(i)); };
+  if(stableArr(P.st, IND.st&&IND.st.color, start, R.offC)){ upd(cs,i=>candlePoint(C[i],i)); upd(vs,i=>volPoint(C[i])); }
+  else { fillSeries(cs,R.offC,i=>candlePoint(C[i],i)); fillSeries(vs,R.offC,i=>volPoint(C[i])); }
+  if(V2.rebuilt||!P.v2) v2Paint(R.offV);
+  else { for(const s of V2.series){ const k=s.plot.key; if(stableArr(P.v2[k],V2.out[k],start,R.offV)) upd(s.api,i=>v2Point(s.plot,i)); else fillSeries(s.api,R.offV,i=>v2Point(s.plot,i)); }
+    V2.markerData=v2MarkerData(); v2Sync(); }
+  if(IND.cr){
+    if(IND.rsiNew||!P.cr) rsiPaint(R.offR);
+    else { for(const {key,api} of IND.rsiSeries){ const ok=stableArr(P.cr[key],IND.cr[key],start,R.offR)&&(key!=="rsi"||stableArr(P.cr.rsiColor,IND.cr.rsiColor,start,R.offR));
+        if(ok) upd(api,i=>rsiPoint(key,i)); else fillSeries(api,R.offR,i=>rsiPoint(key,i)); }
+      rsiMarkers(); }
+  }
+  R.n=n; R.prev=snap(); legend(null);
 }
 function pushBar(b){
   const C=S.candles, last=C[C.length-1];
@@ -793,8 +879,8 @@ function pushBar(b){
   if(last&&b.time===last.time) C[C.length-1]=b; else C.push(b);
   if(IND.stage) stageCalc();
   cs.update(candlePoint(b,C.length-1));
-  vs.update({time:b.time,value:b.vol,color:b.close>=b.open?"rgba(46,189,133,.35)":"rgba(246,70,93,.35)"});
-  legend(null); v2Schedule();
+  vs.update(volPoint(b));
+  legend(null); v2Schedule(C.length-1);
 }
 const hlBar = d => ({time:Math.floor(d.t/1000)+TZ_SHIFT,open:+d.o,high:+d.h,low:+d.l,close:+d.c,vol:+d.v});
 function onCandle(d){ pushBar(hlBar(d)); markUpd(); }
@@ -817,59 +903,120 @@ function legend(t){
     h+=`<div class="lg2"><span class="lgn">校准RSI 14</span> <b style="color:${r.rsiColor[i]||"#fff"}">RSI ${f(r.rsi[i])}</b><b style="color:#FFEB3B">中枢 ${f(r.centerFast[i])}</b><b style="color:#ccc">z ${Number.isFinite(z)?(z>0?"+":"")+z.toFixed(2):"—"}</b><span class="lgn">±2σ ${f(r.lower2[i])}/${f(r.upper2[i])}</span>${last?`<span class="lgn">最近信号 <b style="color:${last.color}">${last.text} ${last.zh}</b> ${C.length-1-last.i}根前</span>`:""}</div>`; }
   $("legend").innerHTML=h;
 }
-/* K 线渐进加载：先拉最近 FIRST_BARS 根马上画出（含指标），再后台补齐到 5000 根并无缝替换，不改变当前缩放/位置。
-   最近看过的几个 品种+周期 的完整 K 线缓存在内存里，切回去时立即显示，再补最新一段。切换时旧的后台加载自动作废。 */
-const FIRST_BARS = 300, FULL_BARS = 5000, CACHE_MAX = 8;
+/* K 线加载（未缓存时）：
+   - 首屏：自选标的在空闲时已预取最近 FIRST_BARS 根（桌面版鼠标停留也会预取），点开即画；没预取到就经 WebSocket 拉一次。
+   - 完整 5000 根与首屏请求同时发出（HTTP，后台），到了以后无缝替换，不改变当前缩放/位置。
+   最近看过的几个 品种+周期 的完整 K 线缓存在内存里，切回去时立即显示，只补缓存之后缺的几根。切换时旧请求直接取消。 */
+const FIRST_BARS = (window.HL_CFG&&HL_CFG.mobile)?150:200, FULL_BARS = 5000, CACHE_MAX = 8, PF_FRESH = 10*60e3, PF_GAP = 2500;
 const barCache = new Map(); // key "coin|iv" -> bars
+const PF_FIRST = ["xyz:MU","BTC","xyz:AVGO","xyz:NVDA","xyz:SPCX","xyz:XYZ100","xyz:CRCL","xyz:SNDK"]; // 先预取：自选 + 持仓
+const PF = { bars:new Map(), inflight:new Map(), running:false, pauseUntil:0 }; // 预取的首屏 K 线：key -> {bars,t}
+let loadAbort = null;
+const ivSecOf = iv => IVS.find(x=>x[0]===iv)[1];
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
 function cachePut(key, bars){ if(!key||!bars.length) return; barCache.delete(key); barCache.set(key, bars.slice()); while(barCache.size>CACHE_MAX) barCache.delete(barCache.keys().next().value); }
-function mergeBars(...lists){ const m=new Map(); for(const l of lists) for(const b of l) m.set(b.time,b); return [...m.values()].sort((a,b)=>a.time-b.time); }
-async function fetchHL(it, ivSec, n){
-  const now=Date.now();
-  const raw=await info({type:"candleSnapshot",req:{coin:it.coin,interval:S.iv,startTime:now-ivSec*1000*n,endTime:now}});
+/* 合并：同一时间的 K 线取成交量更大的那根（同一根 K 线成交量只增不减，量大 = 更新）；一样大取后面列表的 */
+function mergeBars(...lists){ const m=new Map(); for(const l of lists) for(const b of l){ const o=m.get(b.time); if(!o||!(o.vol>b.vol)) m.set(b.time,b); } return [...m.values()].sort((a,b)=>a.time-b.time); }
+async function fetchHL(it, ivSec, n, opt={}){
+  const now=Date.now(), body={type:"candleSnapshot",req:{coin:it.coin,interval:opt.iv||S.iv,startTime:now-ivSec*1000*n,endTime:now}};
+  // http：只走 HTTP（大数据）；race：WS 和 HTTP 同时发、谁先回用谁（首屏关键请求）；默认走 WS
+  const raw=await (opt.http?info(body,opt.signal):opt.race?Promise.any([infoFast(body,opt.signal),info(body,opt.signal)]).catch(e=>{throw (e.errors&&e.errors[0])||e;}):infoFast(body,opt.signal));
   return applySplitCut(it.coin, raw.map(hlBar), ivSec);
 }
+function pfOne(coin, iv){
+  const key=coin+"|"+iv; if(PF.inflight.has(key)) return PF.inflight.get(key);
+  const p=fetchHL({coin}, ivSecOf(iv), FIRST_BARS, {iv}).then(b=>{ PF.bars.set(key,{bars:b,t:Date.now()}); return b; }).finally(()=>PF.inflight.delete(key));
+  p.catch(()=>{}); PF.inflight.set(key,p); return p;
+}
+const pfFresh = (key,age) => { const e=PF.bars.get(key); return !!e && Date.now()-e.t<age; };
+function pfHover(k){ const it=findItem(k); if(!it||!it.coin) return; const key=it.coin+"|"+S.iv;
+  if(key===S.curKey||barCache.has(key)||pfFresh(key,60e3)||PF.inflight.has(key)) return; pfOne(it.coin,S.iv); }
+/* 空闲预取：按列表顺序逐个拉自选的首屏 K 线（每 2.5 秒一个，HL 限频以内）；当前标的在加载时暂停，不抢带宽；
+   任何一次失败（比如 429 限频）就停 2 分钟 */
+async function prefetchCycle(maxAge=PF_FRESH/2){
+  if(PF.running||document.hidden||Date.now()<PF.pauseUntil) return; PF.running=true; const iv=S.iv;
+  try{
+    for(const coin of [...new Set(PF_FIRST.concat(allItems.filter(i=>i.coin).map(i=>i.coin)))]){
+      if(iv!==S.iv||document.hidden) break;
+      const key=coin+"|"+iv;
+      if(key===S.curKey||barCache.has(key)||pfFresh(key,maxAge)||PF.inflight.has(key)) continue;
+      while(S.loading||!S.fullLoaded) await sleep(250);
+      if(iv!==S.iv) break;
+      try{ await pfOne(coin,iv); }catch(e){ PF.pauseUntil=Date.now()+120e3; break; }
+      await sleep(PF_GAP);
+    }
+  }finally{ PF.running=false; if(iv!==S.iv) setTimeout(()=>prefetchCycle(),500); }
+}
 function showBars(bars, keepView){
-  const ts=chart.timeScale(), oldFirst=S.candles.length?S.candles[0].time:null, range=keepView?ts.getVisibleLogicalRange():null;
+  const ts=chart.timeScale(), oldFirst=R.n?R.first:null, range=keepView?ts.getVisibleLogicalRange():null;
+  cancelPending();
   S.candles=bars;
   const lastPx=bars.length?bars[bars.length-1].close:1, d=dec(lastPx);
   if(d!==S.dec){ S.dec=d; cs.applyOptions({priceFormat:{type:"price",precision:d,minMove:Math.pow(10,-d)}}); }
-  setChartData(); chartMsg(bars.length?"":"暂无 K 线数据");
-  const n=bars.length;
-  if(range&&oldFirst!=null){ const shift=bars.findIndex(b=>b.time>=oldFirst); ts.setVisibleLogicalRange({from:range.from+Math.max(0,shift),to:range.to+Math.max(0,shift)}); }
-  else ts.setVisibleLogicalRange({from:Math.max(0,n-((window.HL_CFG&&HL_CFG.bars)||160)),to:n+6});
+  const n=bars.length; if(!n){ clearData(); chartMsg("暂无 K 线数据"); return; }
+  computeAll();
+  let off=n>TAIL_BARS*1.5?n-TAIL_BARS:0, j=0;
+  if(range&&oldFirst!=null){ j=bars.findIndex(b=>b.time>=oldFirst); if(j<0) j=0; off=Math.max(0,Math.min(off,Math.floor(j+range.from)-20)); }
+  paintFull(off); chartMsg("");
+  if(range&&oldFirst!=null) ts.setVisibleLogicalRange({from:range.from+j-off,to:range.to+j-off});
+  else { const m=n-off; ts.setVisibleLogicalRange({from:Math.max(0,m-((window.HL_CFG&&HL_CFG.bars)||160)),to:m+6}); }
+}
+/* 缓存/预取之后补来的最新几根：只有末尾变了就增量更新 */
+function mergeRecent(recent){
+  if(!recent.length) return;
+  const old=S.candles, merged=mergeBars(old,recent);
+  let from=merged.length;
+  for(let i=Math.max(0,merged.findIndex(b=>b.time>=recent[0].time));i<merged.length;i++){ const a=old[i], b=merged[i];
+    if(!a||a.time!==b.time||a.open!==b.open||a.high!==b.high||a.low!==b.low||a.close!==b.close||a.vol!==b.vol){ from=i; break; } }
+  if(from>=merged.length&&merged.length===old.length) return;
+  S.candles=merged; refreshFrom(from); markUpd();
 }
 async function loadCandles(){
   if(S.fullLoaded&&S.candles.length&&S.curKey) cachePut(S.curKey,S.candles); // 离开前把当前完整数据（含实时更新）存起来
-  const tok=++S.loadToken, it=findItem(S.sel), ivSec=IVS.find(x=>x[0]===S.iv)[1];
-  const key=it.coin?it.coin+"|"+S.iv:null; S.curKey=key; S.fullLoaded=false;
+  if(loadAbort) loadAbort.abort();
+  const ac=loadAbort=new AbortController(), signal=ac.signal;
+  const tok=++S.loadToken, alive=()=>tok===S.loadToken, it=findItem(S.sel), iv=S.iv, ivSec=ivSecOf(iv);
+  const key=it.coin?it.coin+"|"+iv:null; S.curKey=key; S.fullLoaded=false;
   const cached=key&&barCache.get(key);
   S.loading=true;
   try{
     if(it.coin){
-      if(cached){ // 缓存命中：立即显示，再补最近一段
+      if(cached){ // 缓存命中：先发请求（只要缓存之后的几根），再立即画缓存
+        const lastMs=(cached[cached.length-1].time-TZ_SHIFT)*1000, need=Math.min(FULL_BARS,Math.ceil((Date.now()-lastMs)/(ivSec*1000))+2);
+        const pRecent=fetchHL(it,ivSec,need,{iv,signal}); pRecent.catch(()=>{});
         S.loading=false; S.dec=null; showBars(cached,false); markUpd();
-        const recent=await fetchHL(it,ivSec,FIRST_BARS); if(tok!==S.loadToken) return;
-        showBars(mergeBars(S.candles,recent).slice(-FULL_BARS),true);
+        const recent=await pRecent; if(!alive()) return;
+        mergeRecent(recent);
       }else{
-        S.candles=[]; setChartData(); chartMsg("加载中…");
-        const recent=await fetchHL(it,ivSec,FIRST_BARS); if(tok!==S.loadToken) return;
-        S.loading=false; S.dec=null; showBars(recent,false); markUpd();
-        const full=await fetchHL(it,ivSec,FULL_BARS); if(tok!==S.loadToken) return;
+        const pFull=fetchHL(it,ivSec,FULL_BARS,{iv,signal,http:true}); pFull.catch(()=>{});
+        const pf=PF.bars.get(key);
+        if(pf&&Date.now()-pf.t<PF_FRESH){ // 预取命中：立即画
+          S.loading=false; S.dec=null; showBars(pf.bars,false); markUpd();
+        }else{
+          clearData(); chartMsg("加载中…");
+          const pFirst=PF.inflight.get(key)||fetchHL(it,ivSec,FIRST_BARS,{iv,signal,race:true}); pFirst.catch(()=>{});
+          const asFull=b=>({b,full:true}), asFirst=b=>({b,full:false});
+          const first=await Promise.race([pFirst.then(asFirst,()=>pFull.then(asFull)), pFull.then(asFull,()=>pFirst.then(asFirst))]); // 谁先到用谁
+          if(!alive()) return;
+          S.loading=false; S.dec=null; showBars(first.b,false); markUpd();
+          if(first.full){ cachePut(key,S.candles); S.fullLoaded=true; return; }
+        }
+        const full=await pFull; if(!alive()) return;
         showBars(mergeBars(full,S.candles).slice(-FULL_BARS),true); // 后台补齐；实时推送的新 K 线优先
       }
       cachePut(key,S.candles);
     }else{
-      S.candles=[]; setChartData(); chartMsg("加载中…");
+      clearData(); chartMsg("加载中…");
       if(IS_FILE) throw new Error("外部行情需用「打开面板.command」启动后才能加载");
       const map={"1m":["1m","7d"],"5m":["5m","60d"],"15m":["15m","60d"],"1h":["60m","730d"],"4h":["60m","730d"],"1d":["1d","10y"]}[S.iv];
       const r=await yf(it.ext,map[0],map[1]), q=r.indicators.quote[0];
       let bars=r.timestamp.map((t,i)=>({time:t+TZ_SHIFT,open:q.open[i],high:q.high[i],low:q.low[i],close:q.close[i],vol:q.volume[i]||0})).filter(b=>b.close!=null&&b.open!=null);
       if(S.iv==="4h") bars=aggregate(bars,14400);
-      if(tok!==S.loadToken) return;
+      if(!alive()) return;
       S.loading=false; S.dec=null; showBars(mergeBars(bars),false); markUpd();
     }
     S.fullLoaded=true;
-  }catch(e){ if(tok===S.loadToken){ S.loading=false; S.fullLoaded=true; if(!S.candles.length) chartMsg("K 线加载失败："+e.message); else console.warn("后台补齐失败",e); } }
+  }catch(e){ if(alive()){ S.loading=false; S.fullLoaded=true; if(!S.candles.length) chartMsg("K 线加载失败："+e.message); else console.warn("后台补齐失败",e); } }
 }
 function aggregate(bars,sec){
   const out=[]; let cur=null;
@@ -913,7 +1060,7 @@ function setIv(iv){
   if(S.selCoin) WS.unsub({type:"candle",coin:S.selCoin,interval:S.subIv});
   S.iv=iv; S.subIv=iv; LS.set("iv",iv);
   if(S.selCoin) WS.sub({type:"candle",coin:S.selCoin,interval:iv});
-  renderBar(); loadCandles();
+  renderBar(); loadCandles(); setTimeout(()=>prefetchCycle(),1500);
 }
 function renderBar(){
   $("ivSeg").innerHTML=IVS.map(([k])=>`<button class="${k===S.iv?"on":""}" data-iv="${k}">${k}</button>`).join("");
@@ -995,9 +1142,11 @@ async function boot(){
   loadCtx(); loadExtQuotes();
   try{ const pd=await info({type:"perpDexs"}); S.perpDexs=pd.map(x=>x?x.name:""); }catch(e){ S.perpDexs=["","xyz"]; }
   loadPositions();
+  setTimeout(()=>prefetchCycle(),2500); // 空闲预取自选首屏 K 线
+  if(!(window.HL_CFG&&HL_CFG.mobile)) setInterval(()=>prefetchCycle(),10*60e3);
   setInterval(loadCtx,15000); setInterval(loadExtQuotes,60000); setInterval(loadPositions,10000);
   setInterval(()=>{ const it=findItem(S.sel); if(it&&it.ext&&!IS_FILE) loadCandlesQuiet(); },60000);
-  document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ loadCtx(); loadPositions(); } });
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ loadCtx(); loadPositions(); setTimeout(()=>prefetchCycle(),2000); } });
 }
 async function loadCandlesQuiet(){ // 外部行情定时刷新，不重置视图
   const range=chart.timeScale().getVisibleLogicalRange(); await loadCandles(); if(range) chart.timeScale().setVisibleLogicalRange(range);
@@ -1012,7 +1161,7 @@ boot();
   const body=document.body, hdr=$("hdr");
   const setHH=()=>{ const h=hdr.offsetHeight; document.documentElement.style.setProperty("--hh",h+"px"); $("watch").style.top=h+"px"; };
   setHH(); addEventListener("resize",setHH);
-  $("symBtn").onclick=()=>{ body.classList.toggle("wopen"); if(body.classList.contains("wopen")){ setHH(); const s=$("watch").querySelector(".row.sel"); s&&s.scrollIntoView({block:"center"}); } };
+  $("symBtn").onclick=()=>{ body.classList.toggle("wopen"); if(body.classList.contains("wopen")){ setHH(); prefetchCycle(3*60e3); const s=$("watch").querySelector(".row.sel"); s&&s.scrollIntoView({block:"center"}); } };
   $("watch").addEventListener("click",e=>{ const r=e.target.closest(".row:not(.na)"); if(r){ body.classList.remove("wopen"); window.scrollTo({top:0}); } });
   const tab=t=>{ document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t)); document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id===t)); LS.set("mtab",t); };
   document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.t)); tab(LS.get("mtab","side"));
