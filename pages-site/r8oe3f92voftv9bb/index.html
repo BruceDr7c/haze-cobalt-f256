@@ -469,7 +469,7 @@ const DEFAULT_ADDR = "";
 const API = "https://api.hyperliquid.xyz/info";
 const WS_URL = "wss://api.hyperliquid.xyz/ws";
 const TZ = "Asia/Shanghai", TZ_SHIFT = 8*3600;
-const IVS = [["1m",60],["5m",300],["15m",900],["1h",3600],["4h",14400],["1d",86400]];
+const IVS = [["15m",900],["1h",3600],["4h",14400],["1d",86400],["1w",604800]];
 /* MA/EMA 压力支撑带 v2：参数取自 Wickline 图表里已安装的实例（hl-seed.js，脚本 id rpq8w1d5） */
 const V2_PARAMS = {in0:20,in1:50,in2:200,in3:5,in4:true,in5:true,in6:true,in7:true,in8:true,in9:true,in10:true,in11:2,in12:14,in13:0.3,in14:5,in15:60,in16:6,in17:true,in18:0.5,in19:false};
 const IS_FILE = location.protocol === "file:";
@@ -523,7 +523,7 @@ allItems.forEach((it,i)=>it.idx=i);
 /* ================= 状态 ================= */
 const S = {
   ctx:{}, mids:{}, ext:{}, lastUpd:0,
-  sel: LS.get("sel","BTC"), iv: LS.get("iv","1h"),
+  sel: LS.get("sel","BTC"), iv: (IVS.some(x=>x[0]===LS.get("iv","1h"))?LS.get("iv","1h"):"1h"),
   addr: LS.get("addr",DEFAULT_ADDR),
   candles:[], loadToken:0,
   perpDexs:[""],
@@ -1008,7 +1008,7 @@ async function loadCandles(){
     }else{
       clearData(); chartMsg("加载中…");
       if(IS_FILE) throw new Error("外部行情需用「打开面板.command」启动后才能加载");
-      const map={"1m":["1m","7d"],"5m":["5m","60d"],"15m":["15m","60d"],"1h":["60m","730d"],"4h":["60m","730d"],"1d":["1d","10y"]}[S.iv];
+      const map={"15m":["15m","60d"],"1h":["60m","730d"],"4h":["60m","730d"],"1d":["1d","10y"],"1w":["1wk","10y"]}[S.iv];
       const r=await yf(it.ext,map[0],map[1]), q=r.indicators.quote[0];
       let bars=r.timestamp.map((t,i)=>({time:t+TZ_SHIFT,open:q.open[i],high:q.high[i],low:q.low[i],close:q.close[i],vol:q.volume[i]||0})).filter(b=>b.close!=null&&b.open!=null);
       if(S.iv==="4h") bars=aggregate(bars,14400);
