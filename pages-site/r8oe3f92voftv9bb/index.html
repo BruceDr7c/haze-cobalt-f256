@@ -49,7 +49,11 @@ body.wopen #symBtn .car{transform:rotate(180deg)}
 #watch{display:none;position:fixed;left:0;right:0;bottom:0;z-index:15;overflow-y:auto;background:var(--bg);border-top:1px solid var(--line);padding-bottom:calc(env(safe-area-inset-bottom) + 12px)}
 body.wopen #watch{display:block}
 body.wopen{overflow:hidden}
-.grp{padding:14px 14px 6px;color:var(--dim);font-size:11px;letter-spacing:.8px;position:sticky;top:0;background:var(--bg)}
+.wbar{display:flex;align-items:center;justify-content:flex-end;position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 14px;border-bottom:1px solid var(--line)}
+.wsort{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;color:var(--muted);cursor:pointer;font-size:13px;min-height:36px;min-width:72px}
+.wsort:active{background:var(--hover)}
+.wsort[data-mode="desc"],.wsort[data-mode="asc"]{color:var(--text);border-color:#4a4545}
+.grp{padding:14px 14px 6px;color:var(--dim);font-size:11px;letter-spacing:.8px;position:sticky;top:var(--wbarh,0px);z-index:2;background:var(--bg)}
 .row{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:9px 14px;min-height:52px;cursor:pointer;border-left:3px solid transparent;border-bottom:1px solid #191818}
 .row:active{background:var(--panel)}
 .row.sel{background:var(--panel2);border-left-color:var(--accent)}
@@ -548,10 +552,14 @@ function findItem(key){ if(!key) return null; return allItems.find(i=>i.label===
 allItems.forEach((it,i)=>it.idx=i);
 
 /* ================= 状态 ================= */
+const SORT_MODES=["default","desc","asc"];
+const SORT_LABEL={default:"默认",desc:"涨幅↓",asc:"涨幅↑"};
+function loadSort(){ const v=LS.get("wsort","default"); return SORT_MODES.includes(v)?v:"default"; }
 const S = {
   ctx:{}, mids:{}, ext:{}, lastUpd:0,
   sel: LS.get("sel","BTC"), iv: (IVS.some(x=>x[0]===LS.get("iv","1h"))?LS.get("iv","1h"):"1h"),
   addr: LS.get("addr",DEFAULT_ADDR),
+  sort: loadSort(),
   candles:[], loadToken:0,
   perpDexs:[""],
 };
@@ -559,8 +567,62 @@ const markUpd = ()=>{S.lastUpd=Date.now();};
 setInterval(()=>{ if(S.lastUpd) $("upd").textContent="更新 "+fmtT(S.lastUpd)+" 北京时间"; },500);
 
 /* ================= 关注列表 ================= */
+function syncSortBtn(){
+  const b=$("wSort"); if(!b) return;
+  b.textContent=SORT_LABEL[S.sort];
+  b.dataset.mode=S.sort;
+  b.setAttribute("aria-label","涨跌排序："+SORT_LABEL[S.sort]);
+}
+function cycleSort(e){
+  if(e){ e.preventDefault(); e.stopPropagation(); }
+  S.sort=SORT_MODES[(SORT_MODES.indexOf(S.sort)+1)%SORT_MODES.length];
+  LS.set("wsort",S.sort);
+  syncSortBtn();
+  applyWatchSort();
+}
+function rowChg(row){
+  const it=allItems.find(i=>itemKey(i)===row.dataset.k);
+  if(!it) return null;
+  const q=quote(it);
+  if(!q||q.err||q.chg==null||isNaN(q.chg)) return null;
+  return q.chg;
+}
+function applyWatchSort(){
+  const el=$("watch"); if(!el) return;
+  const bar=el.querySelector(".wbar");
+  if(bar) el.style.setProperty("--wbarh",bar.offsetHeight+"px");
+  const mode=S.sort;
+  for(const g of el.querySelectorAll(".grp")){
+    const rows=[];
+    let n=g.nextElementSibling;
+    while(n&&n.classList.contains("row")){ rows.push(n); n=n.nextElementSibling; }
+    const insertBefore=n;
+    let ordered;
+    if(mode==="default"){
+      const gdef=WATCHLIST.find(x=>x.group===g.textContent);
+      const order=gdef?gdef.items.map(itemKey):[];
+      const idx=k=>{ const i=order.indexOf(k); return i<0?999:i; };
+      ordered=rows.slice().sort((a,b)=>idx(a.dataset.k)-idx(b.dataset.k));
+    }else{
+      const dir=mode==="desc"?-1:1;
+      ordered=rows.slice().sort((a,b)=>{
+        const ca=rowChg(a), cb=rowChg(b);
+        const na=ca==null, nb=cb==null;
+        if(na&&nb) return 0;
+        if(na) return 1;
+        if(nb) return -1;
+        return (ca-cb)*dir;
+      });
+    }
+    let changed=false;
+    for(let i=0;i<ordered.length;i++) if(ordered[i]!==rows[i]){ changed=true; break; }
+    if(!changed) continue;
+    for(const r of ordered) el.insertBefore(r, insertBefore);
+  }
+}
 function renderWatch(){
   const el=$("watch"); let h="";
+  h+=`<div class="wbar"><button type="button" id="wSort" class="wsort" data-mode="${S.sort}">${SORT_LABEL[S.sort]}</button></div>`;
   for(const g of WATCHLIST){
     h+=`<div class="grp">${g.group}</div>`;
     for(const it of g.items){
@@ -572,9 +634,12 @@ function renderWatch(){
     }
   }
   el.innerHTML=h;
+  syncSortBtn();
+  $("wSort").onclick=cycleSort;
   el.querySelectorAll(".row:not(.na)").forEach(r=>r.onclick=()=>select(r.dataset.k));
   if(!(window.HL_CFG&&HL_CFG.mobile)) el.querySelectorAll(".row:not(.na)").forEach(r=>{ let ht; // 鼠标停留 60ms 就预取，点下去时数据多半已到
     r.onmouseenter=()=>{ clearTimeout(ht); ht=setTimeout(()=>pfHover(r.dataset.k),60); }; r.onmouseleave=()=>clearTimeout(ht); });
+  applyWatchSort();
 }
 function css(k){return k.replace(/[^a-zA-Z0-9]/g,"_")}
 const lastShown={};
@@ -601,7 +666,7 @@ function quote(it){
   if(it.ext){ return S.ext[it.ext] || (IS_FILE?{err:"需用启动器打开"}:null); }
   return null;
 }
-function refreshAllRows(){ allItems.forEach(updateWatchRow); updateHeader(); }
+function refreshAllRows(){ allItems.forEach(updateWatchRow); updateHeader(); applyWatchSort(); }
 
 /* ================= HL 行情上下文（24h/资金费率/OI） ================= */
 async function loadCtx(){
