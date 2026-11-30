@@ -152,7 +152,7 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
     <div class="note">只读：地址只保存在这台手机的浏览器里，不会上传或写进网页；每 10 秒刷新，不含任何私钥、不能下单。</div>
   </section>
 </main>
-<footer id="foot">数据：HL（Hyperliquid）公共接口；VIX 为 Yahoo 延迟行情（HL 无 VIX 合约，需部署 /api/vix 函数，否则显示 —）。图表：TradingView Lightweight Charts™。仅供查看，不构成交易建议。</footer>
+<footer id="foot">数据：HL（Hyperliquid）公共接口。图表：TradingView Lightweight Charts™。仅供查看，不构成交易建议。</footer>
 <script>window.HL_CFG={yf:"api/vix",bars:90,mobile:true};</script>
 <script>/*!
  * @license
@@ -455,14 +455,12 @@ const WATCHLIST = [
     {label:"CRCL",  coin:"xyz:CRCL",  name:"Circle"},
     {label:"SNDK",  coin:"xyz:SNDK",  name:"闪迪"},
     {label:"MSTR",  coin:"xyz:MSTR",  name:"Strategy"},
-    {label:"NDVAX", coin:"xyz:NVDA",  name:"对应 HL NVDA"},
   ]},
   {group:"宏观", items:[
     {label:"标普500",  coin:"xyz:SP500", name:"S&P500 · HL SP500"},
     {label:"QQQ",     coin:"xyz:XYZ100", name:"纳指100 · HL XYZ100"},
     {label:"黄金",     coin:"xyz:GOLD",  name:"Gold · HL GOLD"},
     {label:"美债10Y",  coin:"para:10Y",  name:"10 年期收益率 % · HL para:10Y", pct:true},
-    {label:"VIX",     ext:"^VIX",       name:"波动率指数 · Yahoo（HL 无）"},
   ]},
 ];
 const DEFAULT_ADDR = "";
@@ -1130,7 +1128,6 @@ async function loadPositions(){
 /* ================= 启动 ================= */
 async function boot(){
   if(typeof LightweightCharts==="undefined"){ document.body.innerHTML='<p style="padding:30px">图表库加载失败</p>'; return; }
-  if(IS_FILE) $("foot").textContent+="（当前为直接打开文件：VIX 为外部行情，需用「打开面板.command」启动后才显示。）";
   $("addr").value=S.addr;
   $("addrSave").onclick=()=>{S.addr=$("addr").value.trim();LS.set("addr",S.addr);loadPositions();};
   $("addr").onkeydown=e=>{if(e.key==="Enter")$("addrSave").click();};
