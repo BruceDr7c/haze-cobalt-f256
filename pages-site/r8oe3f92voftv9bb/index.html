@@ -492,7 +492,6 @@ const WATCHLIST = [
     {label:"WTI原油", coin:"xyz:CL", name:"WTI 原油 · HL CL"},
     {label:"EWY", coin:"xyz:EWY", name:"韩国 ETF"},
     {label:"美债10Y",  coin:"para:10Y",  name:"10 年期收益率 % · HL para:10Y", pct:true},
-    {label:"美元指数", ext:"DXY", name:"ICE 美元指数 · 外部延迟"},
   ]},
 ];
 const DEFAULT_ADDR = "";
@@ -696,14 +695,7 @@ async function loadExtQuotes(){
       const px=m.regularMarketPrice;
       S.ext[it.ext]={px, chg: m.regularMarketChangePercent!=null ? m.regularMarketChangePercent/100 : (prev? px/prev-1:null), time:m.regularMarketTime*1000, hi:m.regularMarketDayHigh, lo:m.regularMarketDayLow, vol:m.regularMarketVolume, ex:m.fullExchangeName};
     }catch(e){
-      if(it.ext==="DXY"){
-        try{
-          const r=await fetch("https://scanner.tradingview.com/symbol?symbol="+encodeURIComponent("TVC:DXY")+"&fields=close,open,high,low,change,update_mode");
-          const j=await r.json();
-          if(j&&j.close!=null) S.ext[it.ext]={px:j.close, chg:j.change!=null?j.change/100:null, time:Date.now(), hi:j.high, lo:j.low, vol:null, ex:"TradingView TVC:DXY 最新价"};
-          else S.ext[it.ext]={err:"外部数据失败"};
-        }catch(_){S.ext[it.ext]={err:"外部数据失败"}}
-      }else S.ext[it.ext]={err:"外部数据失败"};
+      S.ext[it.ext]={err:"外部数据失败"};
     }
   }));
   markUpd(); refreshAllRows();
@@ -994,7 +986,10 @@ function legend(t){
   const C=S.candles; if(!C.length){$("legend").innerHTML="";return;}
   let i=C.length-1; if(t!=null){ const j=C.findIndex(x=>x.time===t); if(j>=0)i=j; }
   const x=C[i], dd=S.dec;
-  let h=`<div><span>开 ${fmtPx(x.open,dd)}</span><span>高 ${fmtPx(x.high,dd)}</span><span>低 ${fmtPx(x.low,dd)}</span><span class="${cls(x.close-x.open)}">收 ${fmtPx(x.close,dd)}</span></div>`;
+  const prev=i>0?C[i-1]:null;
+  const barChg=x.open? (x.close-x.open)/Math.abs(x.open) : null;
+  const vsPrev=prev&&prev.close? (x.close-prev.close)/Math.abs(prev.close) : barChg;
+  let h=`<div><span>开 ${fmtPx(x.open,dd)}</span><span>高 ${fmtPx(x.high,dd)}</span><span>低 ${fmtPx(x.low,dd)}</span><span class="${cls(x.close-x.open)}">收 ${fmtPx(x.close,dd)}</span><span class="${cls(vsPrev)}">${fmtPct(vsPrev)}</span></div>`;
   if(V2.on&&(V2.res||V2.err)){
     const r=V2.res, label=r?(r.meta.short||r.meta.name)+" "+r.inputs.map(p=>V2_PARAMS[p.key]??p.def).join(" "):"MA/EMA 压力支撑带";
     const vals=V2.err?`<span style="color:var(--down)">⚠ ${V2.err}</span>`:r.plots.map(p=>{const v=p.values[i];return `<b style="color:${opaque(p.color)}">${Number.isFinite(v)?fmtPx(v,dd):"—"}</b>`;}).join(" ");
