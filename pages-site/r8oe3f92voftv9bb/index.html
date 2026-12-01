@@ -76,6 +76,8 @@ body.wopen{overflow:hidden}
 .ind button{font-size:12px;padding:5px 10px;min-height:32px}
 .ind button .c{display:inline-block;width:8px;height:3px;margin-right:5px;vertical-align:3px;border-radius:1px}
 .ind button:not(.on) .c{opacity:.35}
+#indSeg{flex-wrap:wrap;overflow-x:hidden;gap:4px}
+#indSeg button{padding:5px 6px}
 /* 图表 */
 #chartBox{position:relative;height:56vh;min-height:320px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 #chartBox.withRsi{height:72vh;min-height:460px}
@@ -85,7 +87,7 @@ body.wopen{overflow:hidden}
 #legend .lg2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #legend .lg2 b{font-weight:500;margin-right:5px}
 #legend .lgn{color:var(--muted)}
-body.lgshort #legend .lg2:nth-child(2){display:none}
+body.lgshort #legend .lg-v2{display:none}
 #chartMsg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--muted);z-index:4;padding:20px;text-align:center}
 /* 标签页 */
 .tabs{display:flex;gap:0;position:sticky;top:var(--hh,84px);z-index:10;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -912,7 +914,7 @@ function rsiMarkers(){ const C=S.candles, r=IND.cr; if(!r||!IND.rsiMarkers) retu
 function rsiPaint(off){ R.offR=off; IND.rsiNew=false; if(!IND.cr) return; for(const {key,api} of IND.rsiSeries) fillSeries(api,off,i=>rsiPoint(key,i)); rsiMarkers(); }
 function rsiRun(){ if(rsiCompute()) rsiPaint(R.offC); if(R.prev) R.prev.cr=IND.cr; }
 function indRunAll(){ atrRun(); rsiRun(); legend(null); }
-function computeAll(){ stageCalc(); v2Compute(); atrRun(); rsiCompute(); XIND.compute(); }
+function computeAll(){ stageCalc(); atrRun(); rsiCompute(); XIND.compute(); v2Compute(); }
 function snap(){ return {st:IND.st&&IND.st.color, v2:V2.out, cr:IND.cr}; }
 /* 全量画：从第 off 根开始交给图表 */
 function paintFull(off){
@@ -993,7 +995,7 @@ function legend(t){
   if(V2.on&&(V2.res||V2.err)){
     const r=V2.res, label=r?(r.meta.short||r.meta.name)+" "+r.inputs.map(p=>V2_PARAMS[p.key]??p.def).join(" "):"MA/EMA 压力支撑带";
     const vals=V2.err?`<span style="color:var(--down)">⚠ ${V2.err}</span>`:r.plots.map(p=>{const v=p.values[i];return `<b style="color:${opaque(p.color)}">${Number.isFinite(v)?fmtPx(v,dd):"—"}</b>`;}).join(" ");
-    h+=`<div class="lg2"><span class="lgn">${label}</span> ${vals}</div>`;
+    h+=`<div class="lg2 lg-v2"><span class="lgn">${label}</span> ${vals}</div>`;
   }
   if(IND.stage&&IND.st){ const k=IND.st.stage[i], d=IND.st.ST[k], ax=IND.st.atrx[i];
     h+=`<div class="lg2"><span class="lgn">K线阶段</span> <b style="color:rgb(${d.rgb.join(",")})">${d.k} ${d.zh}</b><span class="lgn">ATRx ${Number.isFinite(ax)?ax.toFixed(2):"—"}</span></div>`; }
@@ -1048,6 +1050,7 @@ async function prefetchCycle(maxAge=PF_FRESH/2){
     }
   }finally{ PF.running=false; if(iv!==S.iv) setTimeout(()=>prefetchCycle(),500); }
 }
+function requestOverlayRedraw(){ try{ XIND.req&&XIND.req(); }catch(e){} for(const {prim} of V2.prims) try{ prim._request&&prim._request(); }catch(e){} }
 function showBars(bars, keepView){
   const ts=chart.timeScale(), oldFirst=R.n?R.first:null, range=keepView?ts.getVisibleLogicalRange():null;
   cancelPending();
@@ -1061,6 +1064,7 @@ function showBars(bars, keepView){
   paintFull(off); chartMsg("");
   if(range&&oldFirst!=null) ts.setVisibleLogicalRange({from:range.from+j-off,to:range.to+j-off});
   else { const m=n-off; ts.setVisibleLogicalRange({from:Math.max(0,m-((window.HL_CFG&&HL_CFG.bars)||160)),to:m+6}); }
+  requestAnimationFrame(requestOverlayRedraw);
 }
 /* 缓存/预取之后补来的最新几根：只有末尾变了就增量更新 */
 function mergeRecent(recent){
@@ -1176,6 +1180,7 @@ function renderBar(){
     renderBar(); legend(null); });
   XIND.bindBar();
   $("v2btn").onclick=()=>{ V2.on=!V2.on; LS.set("v2on",V2.on); v2Sync(); renderBar(); legend(null); };
+  const seg=$("indSeg"); if(seg) seg.scrollLeft=0;
 }
 function updateHeader(){
   const it=findItem(S.sel); if(!it) return;
@@ -1235,6 +1240,7 @@ async function boot(){
   $("addr").value=S.addr;
   $("addrSave").onclick=()=>{S.addr=$("addr").value.trim();LS.set("addr",S.addr);loadPositions();};
   $("addr").onkeydown=e=>{if(e.key==="Enter")$("addrSave").click();};
+  if(IND.rsi) $("chartBox").classList.add("withRsi");
   renderWatch(); renderBar(); initChart(); XIND.init(); try{ DRAW.init(); }catch(e){ console.warn("画图工具初始化失败",e); }
   WS.connect();
   for(const d of new Set(allItems.filter(i=>i.coin).map(i=>dexOf(i.coin)))) WS.sub(d?{type:"allMids",dex:d}:{type:"allMids"});
@@ -1862,7 +1868,8 @@ boot();
   const setHH=()=>{ const h=hdr.offsetHeight; document.documentElement.style.setProperty("--hh",h+"px"); $("watch").style.top=h+"px"; };
   setHH(); addEventListener("resize",setHH);
   $("symBtn").onclick=()=>{ body.classList.toggle("wopen"); if(body.classList.contains("wopen")){ setHH(); prefetchCycle(3*60e3); const s=$("watch").querySelector(".row.sel"); s&&s.scrollIntoView({block:"center"}); } };
-  $("watch").addEventListener("click",e=>{ const r=e.target.closest(".row:not(.na)"); if(r){ body.classList.remove("wopen"); window.scrollTo({top:0}); } });
+  $("watch").addEventListener("click",e=>{ const r=e.target.closest(".row:not(.na)"); if(r){ body.classList.remove("wopen"); window.scrollTo({top:0}); const seg=$("indSeg"); if(seg) seg.scrollLeft=0; } });
+  addEventListener("pageshow",()=>{ const seg=$("indSeg"); if(seg) seg.scrollLeft=0; });
   const tab=t=>{ document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t)); document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id===t)); LS.set("mtab",t); };
   document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.t)); tab(LS.get("mtab","side"));
   // 图表：竖向拖动交给页面滚动，横向拖动/双指缩放留给图表；图例只显示精简行
