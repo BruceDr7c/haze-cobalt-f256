@@ -157,7 +157,7 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
   </section>
 </main>
 <footer id="foot">数据：HL（Hyperliquid）公共接口。图表：TradingView Lightweight Charts™。仅供查看，不构成交易建议。</footer>
-<script>window.HL_CFG={yf:"api/vix",bars:90,mobile:true};</script>
+<script>window.HL_CFG={yf:"api/yf",bars:90,mobile:true};</script>
 <script>/*!
  * @license
  * TradingView Lightweight Charts™ v5.3.0
@@ -492,6 +492,7 @@ const WATCHLIST = [
     {label:"WTI原油", coin:"xyz:CL", name:"WTI 原油 · HL CL"},
     {label:"EWY", coin:"xyz:EWY", name:"韩国 ETF"},
     {label:"美债10Y",  coin:"para:10Y",  name:"10 年期收益率 % · HL para:10Y", pct:true},
+    {label:"美元指数", ext:"DXY", name:"ICE 美元指数 · 外部延迟"},
   ]},
 ];
 const DEFAULT_ADDR = "";
@@ -694,7 +695,16 @@ async function loadExtQuotes(){
       const prev = m.previousClose ?? (closes.length>1?closes[closes.length-2]:m.chartPreviousClose);
       const px=m.regularMarketPrice;
       S.ext[it.ext]={px, chg: m.regularMarketChangePercent!=null ? m.regularMarketChangePercent/100 : (prev? px/prev-1:null), time:m.regularMarketTime*1000, hi:m.regularMarketDayHigh, lo:m.regularMarketDayLow, vol:m.regularMarketVolume, ex:m.fullExchangeName};
-    }catch(e){S.ext[it.ext]={err:"外部数据失败"}}
+    }catch(e){
+      if(it.ext==="DXY"){
+        try{
+          const r=await fetch("https://scanner.tradingview.com/symbol?symbol="+encodeURIComponent("TVC:DXY")+"&fields=close,open,high,low,change,update_mode");
+          const j=await r.json();
+          if(j&&j.close!=null) S.ext[it.ext]={px:j.close, chg:j.change!=null?j.change/100:null, time:Date.now(), hi:j.high, lo:j.low, vol:null, ex:"TradingView TVC:DXY 最新价"};
+          else S.ext[it.ext]={err:"外部数据失败"};
+        }catch(_){S.ext[it.ext]={err:"外部数据失败"}}
+      }else S.ext[it.ext]={err:"外部数据失败"};
+    }
   }));
   markUpd(); refreshAllRows();
 }
