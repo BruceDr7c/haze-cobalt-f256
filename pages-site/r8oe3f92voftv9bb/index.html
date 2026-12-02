@@ -575,7 +575,7 @@ const S = {
   sel: LS.get("sel","BTC"), iv: (IVS.some(x=>x[0]===LS.get("iv","1h"))?LS.get("iv","1h"):"1h"),
   addr: LS.get("addr",DEFAULT_ADDR),
   sort: loadSort(),
-  candles:[], loadToken:0,
+  candles:[], loadToken:0, pinToday:false,
   perpDexs:[""],
 };
 const markUpd = ()=>{S.lastUpd=Date.now();};
@@ -948,6 +948,7 @@ function paintFull(off){ paintPrice(off); atrRun(); rsiCompute(); XIND.compute()
 
 /* 往左拖/缩小到已画部分的边缘时，再把更早的 HIST_STEP 根交给图表（一直可以拖到全部 5000 根） */
 function expandHistory(){
+  if(S.pinToday) return;
   const C=S.candles; if(R.offC<=0||!C.length) return;
   const ts=chart.timeScale(), range=ts.getVisibleLogicalRange(), off=Math.max(0,R.offC-HIST_STEP), sh=R.offC-off;
   fillSeries(cs,off,i=>candlePoint(C[i],i)); fillSeries(vs,off,i=>volPoint(C[i]));
@@ -956,8 +957,8 @@ function expandHistory(){
 }
 function watchHistoryEdge(){
   chart.timeScale().subscribeVisibleLogicalRangeChange(r=>{
-    if(!r||r.from>=HIST_EDGE||R.offC<=0||R.expT) return;
-    R.expT=requestAnimationFrame(()=>{ R.expT=0; const q=chart.timeScale().getVisibleLogicalRange(); if(q&&q.from<HIST_EDGE) expandHistory(); });
+    if(S.pinToday||!r||r.from>=HIST_EDGE||R.offC<=0||R.expT) return;
+    R.expT=requestAnimationFrame(()=>{ R.expT=0; if(S.pinToday) return; const q=chart.timeScale().getVisibleLogicalRange(); if(q&&q.from<HIST_EDGE) expandHistory(); });
   });
 }
 /* 加载中：清空数据但保留所有序列和 RSI 副图（不触发重排、不重建序列） */
@@ -1095,7 +1096,8 @@ async function prefetchCycle(maxAge=PF_FRESH/2){
   }finally{ PF.running=false; if(iv!==S.iv) setTimeout(()=>prefetchCycle(),500); }
 }
 function requestOverlayRedraw(){ try{ XIND.req&&XIND.req(); }catch(e){} for(const {prim} of V2.prims) try{ prim._request&&prim._request(); }catch(e){} }
-/* 点标的 / 切周期时，默认可视区间先框到当天（北京时间 00:00 起），右端对齐最新一根；当天根数不够再往左补到最少根数。 */
+/* 点标的 / 切周期时，默认可视区间先框到当天（北京时间 00:00 起），右端对齐最新一根；当天根数不够再往左补到最少根数。
+   pinToday：切标的或切周期后，完整历史合并也仍用当天区间，并在下一帧/布局后再钉一次，避免图表库沿用上一档逻辑坐标或自动拉满尾段。keepView 只留给补历史和实时更新。 */
 const VIEW_MIN = {"15m":16,"1h":16,"4h":24,"1d":40,"1w":40};
 function todayViewRange(bars, off){
   const n=bars.length, m=n-off;
@@ -1107,8 +1109,30 @@ function todayViewRange(bars, off){
   if(n-i<min) i=Math.max(0,n-min);
   return {from:Math.max(0,i-off), to:m+6};
 }
+function pinTodayView(){
+  const bars=S.candles, off=R.offC, tok=R.indTok;
+  const apply=()=>{
+    if(!S.pinToday||S.candles!==bars||tok!==R.indTok) return false;
+    if(bars.length) chart.timeScale().setVisibleLogicalRange(todayViewRange(bars,off));
+    return true;
+  };
+  apply();
+  requestAnimationFrame(()=>{
+    if(!apply()) return;
+    requestAnimationFrame(()=>{
+      if(!apply()) return;
+      clearTimeout(R.pinT);
+      R.pinT=setTimeout(()=>{
+        if(!S.pinToday||S.candles!==bars||tok!==R.indTok) return;
+        if(bars.length) chart.timeScale().setVisibleLogicalRange(todayViewRange(bars,off));
+        if(S.fullLoaded&&!S.loading) S.pinToday=false;
+      },250);
+    });
+  });
+}
 function showBars(bars, keepView){
-  const ts=chart.timeScale(), oldFirst=R.n?R.first:null, range=keepView?ts.getVisibleLogicalRange():null;
+  const ts=chart.timeScale(), oldFirst=R.n?R.first:null, pin=!!S.pinToday;
+  const range=(!pin&&keepView)?ts.getVisibleLogicalRange():null;
   cancelPending();
   S.candles=bars;
   const lastPx=bars.length?bars[bars.length-1].close:1, d=dec(lastPx);
@@ -1123,6 +1147,7 @@ function showBars(bars, keepView){
   const tok=++R.indTok, shown=bars;
   const finish=()=>{ if(tok!==R.indTok||S.candles!==shown) return; atrRun(); rsiCompute(); XIND.compute(); v2Compute(); paintInd(off); requestOverlayRedraw(); };
   requestAnimationFrame(finish); // 先画出 K 线，指标放到下一帧，切换时能更早看到图
+  if(pin) pinTodayView();
 }
 /* 缓存/预取之后补来的最新几根：只有末尾变了就增量更新 */
 function mergeRecent(recent){
@@ -1186,8 +1211,8 @@ async function loadCandles(){
       if(!alive()) return;
       S.loading=false; S.dec=null; showBars(mergeBars(bars),false); markUpd(); kickSideLoads();
     }
-    S.fullLoaded=true;
-  }catch(e){ if(alive()){ S.loading=false; S.fullLoaded=true; if(!S.candles.length) chartMsg("K 线加载失败："+e.message); else console.warn("后台补齐失败",e); } }
+    S.fullLoaded=true; if(S.pinToday) pinTodayView();
+  }catch(e){ if(alive()){ S.loading=false; S.fullLoaded=true; if(!S.candles.length){ S.pinToday=false; chartMsg("K 线加载失败："+e.message); } else { if(S.pinToday) pinTodayView(); console.warn("后台补齐失败",e); } } }
 }
 function aggregate(bars,sec){
   const out=[]; let cur=null;
@@ -1224,13 +1249,13 @@ function select(key){
   }else{
     $("book").innerHTML=`<div class="empty">外部延迟行情，无盘口数据</div>`;
   }
-  updateHeader(); loadCandles();
+  updateHeader(); S.pinToday=true; loadCandles();
 }
 function setIv(iv){
   if(S.selCoin) WS.unsub({type:"candle",coin:S.selCoin,interval:S.subIv});
   S.iv=iv; S.subIv=iv; LS.set("iv",iv);
   if(S.selCoin) WS.sub({type:"candle",coin:S.selCoin,interval:iv});
-  renderBar(); loadCandles(); setTimeout(()=>prefetchCycle(),1500);
+  renderBar(); S.pinToday=true; loadCandles(); setTimeout(()=>prefetchCycle(),1500);
 }
 function renderBar(){
   $("ivSeg").innerHTML=IVS.map(([k])=>`<button class="${k===S.iv?"on":""}" data-iv="${k}">${k}</button>`).join("");
@@ -1921,7 +1946,7 @@ const XIND = (() => {
   return { X, init, compute, paint, update, clearData, dropPanes, layout, run, bar, bindBar, legendHtml, calc:{sqzCalc,vixCalc,swingCalc} };
 })();
 
-window.__hl={S,WS,V2,IND,TV,DRAW,XIND};
+window.__hl={S,WS,V2,IND,TV,DRAW,XIND,R,todayViewRange,get chart(){return chart;}};
 boot();
 </script>
 
