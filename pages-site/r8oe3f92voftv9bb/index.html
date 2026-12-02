@@ -1095,6 +1095,18 @@ async function prefetchCycle(maxAge=PF_FRESH/2){
   }finally{ PF.running=false; if(iv!==S.iv) setTimeout(()=>prefetchCycle(),500); }
 }
 function requestOverlayRedraw(){ try{ XIND.req&&XIND.req(); }catch(e){} for(const {prim} of V2.prims) try{ prim._request&&prim._request(); }catch(e){} }
+/* 点标的 / 切周期时，默认可视区间先框到当天（北京时间 00:00 起），右端对齐最新一根；当天根数不够再往左补到最少根数。 */
+const VIEW_MIN = {"15m":16,"1h":16,"4h":24,"1d":40,"1w":40};
+function todayViewRange(bars, off){
+  const n=bars.length, m=n-off;
+  const nowShifted=Math.floor(Date.now()/1000)+TZ_SHIFT;
+  const startToday=nowShifted-(nowShifted%86400);
+  let i=bars.findIndex(b=>b.time>=startToday);
+  if(i<0) i=n;
+  const min=VIEW_MIN[S.iv]||16;
+  if(n-i<min) i=Math.max(0,n-min);
+  return {from:Math.max(0,i-off), to:m+6};
+}
 function showBars(bars, keepView){
   const ts=chart.timeScale(), oldFirst=R.n?R.first:null, range=keepView?ts.getVisibleLogicalRange():null;
   cancelPending();
@@ -1107,7 +1119,7 @@ function showBars(bars, keepView){
   if(range&&oldFirst!=null){ j=bars.findIndex(b=>b.time>=oldFirst); if(j<0) j=0; off=Math.max(0,Math.min(off,Math.floor(j+range.from)-20)); }
   paintPrice(off); chartMsg("");
   if(range&&oldFirst!=null) ts.setVisibleLogicalRange({from:range.from+j-off,to:range.to+j-off});
-  else { const m=n-off; ts.setVisibleLogicalRange({from:Math.max(0,m-((window.HL_CFG&&HL_CFG.bars)||160)),to:m+6}); }
+  else ts.setVisibleLogicalRange(todayViewRange(bars,off));
   const tok=++R.indTok, shown=bars;
   const finish=()=>{ if(tok!==R.indTok||S.candles!==shown) return; atrRun(); rsiCompute(); XIND.compute(); v2Compute(); paintInd(off); requestOverlayRedraw(); };
   requestAnimationFrame(finish); // 先画出 K 线，指标放到下一帧，切换时能更早看到图
