@@ -1,5 +1,5 @@
 /* 最小 Service Worker：只缓存页面外壳（便于加到主屏幕、弱网秒开），行情接口一律不缓存 */
-const CACHE = "hl-shell-v18";
+const CACHE = "hl-shell-v19";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

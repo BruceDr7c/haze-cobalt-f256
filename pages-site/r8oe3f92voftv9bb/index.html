@@ -1109,6 +1109,12 @@ function todayViewRange(bars, off){
   if(n-i<min) i=Math.max(0,n-min);
   return {from:Math.max(0,i-off), to:m+6};
 }
+/* 手动拖/滚价格轴或用缩放工具会把价格轴切成手动（autoScale=false），之后换标的/换周期时轴还停在上一个标的的价格区间，K 线被画到屏幕外。
+   换标的、换周期、载入新数据时一律恢复价格轴自动缩放（主图和 RSI 副图）。 */
+function resetPriceAuto(){
+  try{ cs.priceScale().applyOptions({autoScale:true}); }catch(e){}
+  try{ const r=IND.rsiSeries.find(x=>x.key==="rsi"); if(r) r.api.priceScale().applyOptions({autoScale:true}); }catch(e){}
+}
 function pinTodayView(){
   const bars=S.candles, off=R.offC, tok=R.indTok;
   const apply=()=>{
@@ -1142,6 +1148,7 @@ function showBars(bars, keepView){
   let off=n>TAIL_BARS*1.5?n-TAIL_BARS:0, j=0;
   if(range&&oldFirst!=null){ j=bars.findIndex(b=>b.time>=oldFirst); if(j<0) j=0; off=Math.max(0,Math.min(off,Math.floor(j+range.from)-20)); }
   paintPrice(off); chartMsg("");
+  if(!(range&&oldFirst!=null)) resetPriceAuto(); // 新数据（换标的/周期）→ 价格轴回到自动缩放；补历史/实时更新保留用户手动的缩放
   if(range&&oldFirst!=null) ts.setVisibleLogicalRange({from:range.from+j-off,to:range.to+j-off});
   else ts.setVisibleLogicalRange(todayViewRange(bars,off));
   const tok=++R.indTok, shown=bars;
@@ -1249,13 +1256,13 @@ function select(key){
   }else{
     $("book").innerHTML=`<div class="empty">外部延迟行情，无盘口数据</div>`;
   }
-  updateHeader(); S.pinToday=true; loadCandles();
+  updateHeader(); S.pinToday=true; resetPriceAuto(); loadCandles();
 }
 function setIv(iv){
   if(S.selCoin) WS.unsub({type:"candle",coin:S.selCoin,interval:S.subIv});
   S.iv=iv; S.subIv=iv; LS.set("iv",iv);
   if(S.selCoin) WS.sub({type:"candle",coin:S.selCoin,interval:iv});
-  renderBar(); S.pinToday=true; loadCandles(); setTimeout(()=>prefetchCycle(),1500);
+  renderBar(); S.pinToday=true; resetPriceAuto(); loadCandles(); setTimeout(()=>prefetchCycle(),1500);
 }
 function renderBar(){
   $("ivSeg").innerHTML=IVS.map(([k])=>`<button class="${k===S.iv?"on":""}" data-iv="${k}">${k}</button>`).join("");
@@ -1946,7 +1953,7 @@ const XIND = (() => {
   return { X, init, compute, paint, update, clearData, dropPanes, layout, run, bar, bindBar, legendHtml, calc:{sqzCalc,vixCalc,swingCalc} };
 })();
 
-window.__hl={S,WS,V2,IND,TV,DRAW,XIND,R,todayViewRange,get chart(){return chart;}};
+window.__hl={S,WS,V2,IND,TV,DRAW,XIND,R,todayViewRange,get chart(){return chart;},get cs(){return cs;}};
 boot();
 </script>
 
