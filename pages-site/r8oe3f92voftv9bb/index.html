@@ -78,9 +78,9 @@ body.wopen{overflow:hidden}
 .ind button:not(.on) .c{opacity:.35}
 #indSeg{flex-wrap:wrap;overflow-x:hidden;gap:4px}
 #indSeg button{padding:5px 6px}
-/* 图表 */
-#chartBox{position:relative;height:56vh;min-height:320px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-#chartBox.withRsi{height:72vh;min-height:460px}
+/* 图表：高度吃掉顶栏/指标/底栏之后的剩余视口，时间轴始终留在首屏，不因 RSI 或指标换行被推到折页下 */
+#chartBox{position:relative;height:calc(100dvh - var(--chrome, 280px));min-height:220px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#chartBox.withRsi{height:calc(100dvh - var(--chrome, 280px));min-height:220px}
 #chart{position:absolute;inset:0}
 #legend{position:absolute;left:8px;right:60px;top:4px;z-index:3;font-size:10px;line-height:1.35;color:var(--muted);pointer-events:none}
 #legend span{margin-right:6px}
@@ -1016,7 +1016,8 @@ function legend(t){
   const prev=i>0?C[i-1]:null;
   const barChg=x.open? (x.close-x.open)/Math.abs(x.open) : null;
   const vsPrev=prev&&prev.close? (x.close-prev.close)/Math.abs(prev.close) : barChg;
-  let h=`<div><span>开 ${fmtPx(x.open,dd)}</span><span>高 ${fmtPx(x.high,dd)}</span><span>低 ${fmtPx(x.low,dd)}</span><span class="${cls(x.close-x.open)}">收 ${fmtPx(x.close,dd)}</span><span class="${cls(vsPrev)}">${fmtPct(vsPrev)}</span></div>`;
+  const dT=new Date(x.time*1000), p2=n=>String(n).padStart(2,"0"), barT=`${p2(dT.getUTCMonth()+1)}-${p2(dT.getUTCDate())} ${p2(dT.getUTCHours())}:${p2(dT.getUTCMinutes())}`;
+  let h=`<div><span>${barT}</span><span>开 ${fmtPx(x.open,dd)}</span><span>高 ${fmtPx(x.high,dd)}</span><span>低 ${fmtPx(x.low,dd)}</span><span class="${cls(x.close-x.open)}">收 ${fmtPx(x.close,dd)}</span><span class="${cls(vsPrev)}">${fmtPct(vsPrev)}</span></div>`;
   if(V2.on&&(V2.res||V2.err)){
     const r=V2.res, label=r?(r.meta.short||r.meta.name)+" "+r.inputs.map(p=>V2_PARAMS[p.key]??p.def).join(" "):"MA/EMA 压力支撑带";
     const vals=V2.err?`<span style="color:var(--down)">⚠ ${V2.err}</span>`:r.plots.filter(p=>!V2_HELPER.test(p.title||"")).map(p=>{const v=p.values[i];return `<b style="color:${opaque(p.color)}">${Number.isFinite(v)?fmtPx(v,dd):"—"}</b>`;}).join(" ");
@@ -1118,9 +1119,12 @@ function resetPriceAuto(){
   try{ const r=IND.rsiSeries.find(x=>x.key==="rsi"); if(r) r.api.priceScale().applyOptions({autoScale:true}); }catch(e){}
 }
 function pinTodayView(){
-  const bars=S.candles, off=R.offC, tok=R.indTok;
+  /* 用当前 S.candles / R.offC，不要捕获 showBars 时的数组引用：
+     mergeRecent 会换成新数组，旧引用对不上就会跳过补钉，视口停在缓存的旧尾巴上。 */
+  const tok=R.indTok;
   const apply=()=>{
-    if(!S.pinToday||S.candles!==bars||tok!==R.indTok) return false;
+    if(!S.pinToday||tok!==R.indTok) return false;
+    const bars=S.candles, off=R.offC;
     if(bars.length) chart.timeScale().setVisibleLogicalRange(todayViewRange(bars,off));
     return true;
   };
@@ -1131,8 +1135,7 @@ function pinTodayView(){
       if(!apply()) return;
       clearTimeout(R.pinT);
       R.pinT=setTimeout(()=>{
-        if(!S.pinToday||S.candles!==bars||tok!==R.indTok) return;
-        if(bars.length) chart.timeScale().setVisibleLogicalRange(todayViewRange(bars,off));
+        if(!apply()) return;
         if(S.fullLoaded&&!S.loading) S.pinToday=false;
       },250);
     });
@@ -1167,6 +1170,7 @@ function mergeRecent(recent){
     if(!a||a.time!==b.time||a.open!==b.open||a.high!==b.high||a.low!==b.low||a.close!==b.close||a.vol!==b.vol){ from=i; break; } }
   if(from>=merged.length&&merged.length===old.length) return;
   S.candles=merged; refreshFrom(from); markUpd();
+  if(S.pinToday) pinTodayView();
 }
 function kickSideLoads(){
   if(S.sideStarted) return; S.sideStarted=true;
@@ -1351,7 +1355,10 @@ async function boot(){
   if(!(window.HL_CFG&&HL_CFG.mobile)) setInterval(()=>prefetchCycle(),10*60e3);
   setInterval(loadCtx,15000); setInterval(loadExtQuotes,60000); setInterval(loadPositions,10000);
   setInterval(()=>{ const it=findItem(S.sel); if(it&&it.ext&&!IS_FILE) loadCandlesQuiet(); },60000);
-  document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ loadCtx(); loadPositions(); setTimeout(()=>prefetchCycle(),2000); } });
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ loadCtx(); loadPositions(); setTimeout(()=>prefetchCycle(),2000);
+    const C=S.candles, last=C&&C[C.length-1], ivSec=ivSecOf(S.iv);
+    if(!last || Date.now()-(last.time-TZ_SHIFT)*1000>ivSec*1000){ S.pinToday=true; loadCandles(); }
+  } });
 }
 async function loadCandlesQuiet(){ // 外部行情定时刷新，不重置视图
   const range=chart.timeScale().getVisibleLogicalRange(); await loadCandles(); if(range) chart.timeScale().setVisibleLogicalRange(range);
@@ -2070,7 +2077,25 @@ boot();
 (function(){
   const body=document.body, hdr=$("hdr");
   const setHH=()=>{ const h=hdr.offsetHeight; document.documentElement.style.setProperty("--hh",h+"px"); $("watch").style.top=h+"px"; };
-  setHH(); addEventListener("resize",setHH);
+  const layoutChart=()=>{
+    const stats=$("tStats"), bar=document.querySelector("main > .bar"), tabs=$("tabs"), box=$("chartBox");
+    const top=(hdr?hdr.offsetHeight:0)+(stats?stats.offsetHeight:0)+(bar?bar.offsetHeight:0);
+    const bottom=tabs?tabs.offsetHeight:0;
+    const h=Math.max(220, Math.round(window.innerHeight-top-bottom));
+    document.documentElement.style.setProperty("--chrome",(top+bottom)+"px");
+    if(box){ box.style.height=h+"px"; box.style.minHeight=h+"px"; }
+    setHH();
+    try{ if(window.__hl&&__hl.S&&__hl.S.pinToday&&typeof pinTodayView==="function") pinTodayView(); }catch(e){}
+  };
+  setHH(); layoutChart();
+  addEventListener("resize",layoutChart);
+  addEventListener("orientationchange",()=>setTimeout(layoutChart,200));
+  if(typeof renderBar==="function"){ const _rb=renderBar; renderBar=function(){ const r=_rb.apply(this,arguments); requestAnimationFrame(layoutChart); return r; }; }
+  if(typeof ResizeObserver!=="undefined"){
+    const ro=new ResizeObserver(()=>layoutChart());
+    for(const el of [hdr,$("tStats"),document.querySelector("main > .bar")]) if(el) ro.observe(el);
+  }
+  window.__hlLayoutChart=layoutChart;
   $("symBtn").onclick=()=>{ body.classList.toggle("wopen"); if(body.classList.contains("wopen")){ setHH(); prefetchCycle(3*60e3); const s=$("watch").querySelector(".row.sel"); s&&s.scrollIntoView({block:"center"}); } };
   $("watch").addEventListener("click",e=>{ const r=e.target.closest(".row:not(.na)"); if(r){ body.classList.remove("wopen"); window.scrollTo({top:0}); const seg=$("indSeg"); if(seg) seg.scrollLeft=0; } });
   addEventListener("pageshow",()=>{ const seg=$("indSeg"); if(seg) seg.scrollLeft=0; });
@@ -2081,7 +2106,7 @@ boot();
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
     rightPriceScale:{borderColor:"#2a2a2a",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
-  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=22").catch(()=>{});
 })();
 </script>
 </body>
