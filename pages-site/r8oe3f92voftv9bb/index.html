@@ -622,7 +622,7 @@ function applyWatchSort(){
 }
 function renderWatch(){
   const el=$("watch"); let h="";
-  h+=`<div class="wbar"><button type="button" id="wSort" class="wsort" data-mode="${S.sort}">${SORT_LABEL[S.sort]}</button></div>`;
+  h+=`<div class="wbar"><span title="涨跌幅口径：美股标的、QQQ、标普500 较美股前收（纽约 16:00 收盘）；BTC、ETH 等加密币较 UTC 0 点（北京 8:00）；黄金、原油、美债10Y 较 HL 日线前收；美元指数较前收。带「24h」标记的表示参照价还没取到，暂用 24 小时滚动。鼠标停在数字上可看具体参照点。" style="margin-right:auto;font-size:11px;color:var(--dim);cursor:help">涨跌口径 ⓘ</span><button type="button" id="wSort" class="wsort" data-mode="${S.sort}">${SORT_LABEL[S.sort]}</button></div>`;
   for(const g of WATCHLIST){
     h+=`<div class="grp">${g.group}</div>`;
     for(const it of g.items){
@@ -653,15 +653,82 @@ function updateWatchRow(it){
     if(prev!=null){pe.classList.remove("flash-up","flash-down");void pe.offsetWidth;pe.classList.add(q.px>=prev?"flash-up":"flash-down");}
     lastShown[k]=q.px;
   }
-  ce.innerHTML=`<span class="${cls(q.chg)}">${fmtPct(q.chg)}</span>`;
+  const lab=q.refLabel||(it.ext?"较前收":""), tip=lab+(q.ref?" "+fmtPx(q.ref):"");
+  ce.innerHTML=`<span class="${cls(q.chg)}" title="${tip}">${fmtPct(q.chg)}</span>`+(q.fb?`<span class="tag" style="margin-left:3px" title="${tip}">24h</span>`:"");
+}
+/* ================= 涨跌幅参照点（2026-12-11 方案 B） =================
+   涨跌幅 = 现价 ÷ 参照价 − 1。参照价按品种分三类：
+   us     xyz 股票 / ETF / 指数（QQQ、标普500 等）：最近一次美股常规收盘（纽约 16:00，自动处理夏令时；周末、节假日往前找；提前收盘日按 13:00），取该时刻之前最后一根 HL 1h K 线的收盘价
+   crypto HL 主链币（BTC、ETH、HYPE 等）：UTC 0 点（今日 1d K 线开盘价）
+   daily  黄金、原油、美债10Y 等其他 HL 行：HL 日线前收（昨日 1d K 线收盘价，没有则用今日开盘）
+   美元指数（ext）不变：数据源给的较前收。
+   参照价按标的缓存（localStorage），跨过边界或超过 1 小时重新取；请求排队限速。取不到时回退 HL 的 24h 滚动（prevDayPx），并标「24h」。 */
+const NONEQ_XYZ=/^xyz:(GOLD|SILVER|CL|BRENTOIL|COPPER|NATGAS|PLATINUM|PALLADIUM|URANIUM|ALUMINIUM|CORN|WHEAT|TTF|EUR|JPY|GBP|KRW|DXY|VIX|VOL)$/;
+function refKind(coin){ if(!coin.includes(":")) return "crypto"; if(coin.startsWith("xyz:")&&!NONEQ_XYZ.test(coin)) return "us"; return "daily"; }
+const REF_LABEL={us:"较美股前收",crypto:"较UTC0点",daily:"较日线前收"};
+const NY_HOL=new Set(["2026-01-01","2026-01-19","2026-02-16","2026-04-03","2026-05-25","2026-06-19","2026-07-03","2026-09-07","2026-11-26","2026-12-25",
+  "2027-01-01","2027-01-18","2027-02-15","2027-03-26","2027-05-31","2027-06-18","2027-07-05","2027-09-06","2027-11-25","2027-12-24"]);
+const NY_EARLY=new Set(["2026-11-27","2026-12-24","2027-11-26"]); // 13:00 收盘
+const NYF=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"});
+function nyParts(ms){ const o={}; for(const p of NYF.formatToParts(new Date(ms))) o[p.type]=p.value; return o; }
+function nyCloseUtc(ymd,hh){ const [y,m,d]=ymd.split("-").map(Number);
+  for(const off of [4,5]){ const t=Date.UTC(y,m-1,d,hh+off,0), p=nyParts(t); if(+p.hour===hh && p.year+"-"+p.month+"-"+p.day===ymd) return t; } return null; }
+function usCloseList(now,k){ // 已发生的最近 k 个美股常规收盘时刻（UTC 毫秒），新→旧
+  const out=[]; let t=now; // 从纽约“今天”开始逐日往前
+  for(let i=0;i<20&&out.length<k;i++,t-=864e5){
+    const p=nyParts(t), ymd=p.year+"-"+p.month+"-"+p.day, wd=new Date(Date.UTC(+p.year,+p.month-1,+p.day)).getUTCDay();
+    if(wd===0||wd===6||NY_HOL.has(ymd)) continue;
+    const ct=nyCloseUtc(ymd,NY_EARLY.has(ymd)?13:16);
+    if(ct!=null&&ct<=now&&!out.includes(ct)) out.push(ct);
+  }
+  return out;
+}
+const REFS=LS.get("refs",{}); const REFQ={q:[],busy:false,fail:{},keyMemo:null};
+function refKeys(){ const now=Date.now(); const m=REFQ.keyMemo; if(m&&now-m.t<20000) return m.k;
+  const k={us:"u"+(usCloseList(now,1)[0]||0), crypto:"d"+Math.floor(now/864e5), daily:"d"+Math.floor(now/864e5)}; REFQ.keyMemo={t:now,k}; return k; }
+function refOf(coin){ const e=REFS[coin]; if(!e) return null; return e.key===refKeys()[refKind(coin)]?e:null; }
+async function fetchRef(coin){
+  const kind=refKind(coin), now=Date.now();
+  if(kind==="us"){
+    for(const ct of usCloseList(now,6)){
+      const arr=await infoFast({type:"candleSnapshot",req:{coin,interval:"1h",startTime:ct-6*3600e3,endTime:ct-1}});
+      const bs=(arr||[]).filter(x=>x.t<ct&&x.t>=ct-6*3600e3).sort((a,b)=>a.t-b.t); // 收盘前最后一根（冷门标的最后一小时可能没成交）
+      if(bs.length) return {px:+bs[bs.length-1].c, key:refKeys().us, kind};
+    }
+    return null;
+  }
+  const d0=Math.floor(now/864e5)*864e5;
+  const arr=await infoFast({type:"candleSnapshot",req:{coin,interval:"1d",startTime:d0-864e5,endTime:now}});
+  const today=(arr||[]).find(x=>x.t===d0), prev=(arr||[]).find(x=>x.t===d0-864e5);
+  const px = kind==="crypto" ? (today?+today.o:null) : (prev?+prev.c:(today?+today.o:null));
+  return px>0 ? {px, key:"d"+Math.floor(now/864e5), kind} : null;
+}
+function refNeeded(coin){ const e=REFS[coin]; return !e || e.key!==refKeys()[refKind(coin)] || Date.now()-e.ts>3600e3; }
+async function refRun(){
+  if(REFQ.busy) return; REFQ.busy=true;
+  try{ while(REFQ.q.length){
+    const coin=REFQ.q.shift(); const it=allItems.find(i=>i.coin===coin);
+    try{ const r=await fetchRef(coin); if(r){ REFS[coin]=Object.assign(r,{ts:Date.now()}); LS.set("refs",REFS); } else REFQ.fail[coin]=Date.now(); }
+    catch(e){ REFQ.fail[coin]=Date.now(); if(/429/.test(String(e&&e.message))) await new Promise(r=>setTimeout(r,15000)); }
+    if(it) updateWatchRow(it); if(S.sel&&findItem(S.sel)&&findItem(S.sel).coin===coin) updateHeader();
+    await new Promise(r=>setTimeout(r,1500)); // 限速：约 40 个/分钟，避免 ~55 个标的一起打 HL 接口
+  } }finally{ REFQ.busy=false; refreshAllRows(); }
+}
+function refTick(){
+  const coins=[]; const sel=findItem(S.sel); if(sel&&sel.coin) coins.push(sel.coin);
+  for(const i of allItems) if(i.coin&&!coins.includes(i.coin)) coins.push(i.coin);
+  for(const c of coins) if(refNeeded(c)&&!REFQ.q.includes(c)&&!(REFQ.fail[c]&&Date.now()-REFQ.fail[c]<5*60e3)) REFQ.q.push(c);
+  refRun();
 }
 function quote(it){
   if(it.coin){
     const c=S.ctx[it.coin], m=S.mids[it.coin];
     const px = m!=null? +m : c? +(c.midPx||c.markPx) : null;
     if(px==null) return null;
+    const R=refOf(it.coin), kind=refKind(it.coin);
+    if(R) return {px, chg: px/R.px-1, ctx:c, ref:R.px, refLabel:REF_LABEL[kind]};
     const prev = c? +c.prevDayPx : null;
-    return {px, chg: prev? px/prev-1 : null, ctx:c};
+    return {px, chg: prev? px/prev-1 : null, ctx:c, ref:prev, refLabel:"24h 滚动（参照价暂未取到）", fb:true};
   }
   if(it.ext){ return S.ext[it.ext] || (IS_FILE?{err:"需用启动器打开"}:null); }
   return null;
@@ -1262,7 +1329,7 @@ function updateHeader(){
   $("tSym").textContent=it.label; $("tName").textContent=(it.name||"")+(it.coin?" · "+it.coin:" · "+it.ext);
   const q=quote(it);
   if(!q||q.err){ $("tPx").textContent="—"; $("tChg").textContent=q&&q.err?q.err:""; $("tStats").innerHTML=""; document.title="HL 行情面板"; return; }
-  $("tPx").textContent=fmtPx(q.px)+(it.pct?"%":""); $("tChg").className="bigchg num "+cls(q.chg); $("tChg").textContent=fmtPct(q.chg);
+  $("tPx").textContent=fmtPx(q.px)+(it.pct?"%":""); $("tChg").className="bigchg num "+cls(q.chg); $("tChg").textContent=fmtPct(q.chg)+(q.fb?" (24h)":""); $("tChg").title=(q.refLabel||(it.ext?"较前收":""))+(q.ref?" "+fmtPx(q.ref):"");
   document.title=`${it.label} ${fmtPx(q.px)} · HL 面板`;
   let st=[];
   if(it.coin&&q.ctx){
@@ -1574,6 +1641,7 @@ async function boot(){
   setTimeout(()=>prefetchCycle(),2500); // 空闲预取自选首屏 K 线
   if(!(window.HL_CFG&&HL_CFG.mobile)) setInterval(()=>prefetchCycle(),10*60e3);
   setInterval(loadCtx,15000); setInterval(loadExtQuotes,60000); setInterval(loadPositions,10000);
+  setTimeout(refTick,3500); setInterval(refTick,30000); // 涨跌幅参照价：首次 3.5 秒后，之后每 30 秒检查是否过边界/超过 1 小时
   setInterval(()=>{ const it=findItem(S.sel); if(it&&it.ext&&!IS_FILE) loadCandlesQuiet(); },60000);
   document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ loadCtx(); loadPositions(); setTimeout(()=>prefetchCycle(),2000);
     const C=S.candles, last=C&&C[C.length-1], ivSec=ivSecOf(S.iv);
@@ -2288,7 +2356,7 @@ const XIND = (() => {
   return { X, init, compute, paint, update, clearData, dropPanes, layout, run, bar, bindBar, legendHtml, calc:{sqzCalc,vixCalc,swingCalc,vcpCalc} };
 })();
 
-window.__hl={S,WS,V2,IND,TV,DRAW,XIND,R,CALC,todayViewRange,get chart(){return chart;},get cs(){return cs;}};
+window.__hl={REFDBG:{usCloseList,nyCloseUtc,REFS,refKeys,refKind},S,WS,V2,IND,TV,DRAW,XIND,R,CALC,todayViewRange,get chart(){return chart;},get cs(){return cs;}};
 boot();
 </script>
 
