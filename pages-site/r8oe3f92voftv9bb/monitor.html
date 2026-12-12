@@ -11,7 +11,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:1280px;margin:0 auto;padding:14px 14px 40px}
-h1{font-size:22px;margin:6px 0 2px}h2{font-size:16px;margin:26px 0 6px}
+h1{font-size:22px;margin:6px 0 2px} .ver{font-size:12px;font-weight:normal;color:var(--sub);margin-left:6px;vertical-align:middle}h2{font-size:16px;margin:26px 0 6px}
 .sub{color:var(--sub);font-size:13px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:34px}
@@ -46,7 +46,7 @@ details summary{cursor:pointer;color:var(--sub)}
 </head>
 <body>
 <main>
-<h1>监控面板</h1>
+<h1>监控面板 <span class="ver" id="ver">版本 1.1</span></h1>
 <div class="sub">HyperX 钱包与 VergeX AI 交易员的当前持仓 · 实时读取 · 北京时间（UTC+8）</div>
 <div class="bar">
   <button class="pri" id="btnRefresh">刷新</button>
@@ -92,12 +92,19 @@ if(MOBILE){
   if(mm){
     try{
       var txt=b64urlDecode(mm[1]), w=parseImport(txt);
-      if(w.length){saveWallets(w);window.__imported=w.length}
+      if(w.length){saveWallets(w);window.__imported=-1}
     }catch(e){window.__importErr=true}
     try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
   }
 }
-var WALLETS=loadWallets();
+/* 2026-12-12：按要求移除 W1、W5。手机上已保存的旧名单和以后导入的名单都会自动去掉这两个，并写回本机。 */
+var REMOVED_TAILS={W1:"0a71",W5:"d29a"};
+function dropRemoved(w){
+  var out=(w||[]).filter(function(x){return !(x&&REMOVED_TAILS[x.l]&&String(x.t||"").toLowerCase()===REMOVED_TAILS[x.l])});
+  if(MOBILE&&out.length!==(w||[]).length){try{saveWallets(out)}catch(e){}}
+  return out;
+}
+var WALLETS=dropRemoved(loadWallets());
 var TRADERS=CFG.traders||[];
 
 /* ---------- 工具 ---------- */
@@ -252,9 +259,10 @@ function bind(){
 function renderImport(){
   if(!MOBILE){$("importBox").innerHTML="";return}
   var n=WALLETS.length;
+  if(window.__imported===-1)window.__imported=WALLETS.length;
   var msg=window.__imported?'<div class="note">已导入 '+window.__imported+' 个钱包（只保存在这台手机的浏览器里）。</div>':(window.__importErr?'<div class="note warn">导入链接解析失败，请改用粘贴。</div>':"");
   $("importBox").innerHTML=msg+'<details '+(n?"":"open")+' style="margin:10px 0"><summary>导入 / 更换监控名单（当前 '+n+' 个钱包）</summary><p class="sub">每行一个：<code>W1 0x…完整地址</code>。名单只存在本机浏览器（localStorage），不会上传，页面也不会显示完整地址。</p><textarea id="impTxt" placeholder="W1 0x…&#10;W2 0x…"></textarea><div class="bar"><button class="pri" id="impGo">导入并刷新</button><button id="impClr">清除名单</button></div></details>';
-  $("impGo").onclick=function(){var w=parseImport($("impTxt").value);if(!w.length){alert("没有识别到「W编号 + 0x地址」");return}saveWallets(w);WALLETS=w;window.__imported=w.length;$("impTxt").value="";renderImport();refresh()};
+  $("impGo").onclick=function(){var w=parseImport($("impTxt").value);if(!w.length){alert("没有识别到「W编号 + 0x地址」");return}w=dropRemoved(w);saveWallets(w);WALLETS=w;window.__imported=w.length;$("impTxt").value="";renderImport();refresh()};
   $("impClr").onclick=function(){if(confirm("清除本机保存的监控名单？")){LS.removeItem("mon.wallets");WALLETS=[];ACCTS=[];window.__imported=0;renderImport();render()}};
 }
 
