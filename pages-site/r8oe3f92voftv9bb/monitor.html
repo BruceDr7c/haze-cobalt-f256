@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><link rel="icon" href="data:,">
+<title>监控面板</title>
+<style>
+:root{--bg:#fff;--fg:#14171a;--sub:#5b6570;--line:#e3e7eb;--card:#f6f8fa;--acc:#1d6fe5;--up:#0a8f4d;--dn:#d33a3a;--warn:#b7791f;--bar:#4a8df0}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--fg:#e6e9ed;--sub:#97a1ac;--line:#262c34;--card:#161b22;--acc:#5b9bff;--up:#3ecf86;--dn:#ff6b6b;--warn:#e3b341;--bar:#4f8ff0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:1280px;margin:0 auto;padding:14px 14px 40px}
+h1{font-size:22px;margin:6px 0 2px}h2{font-size:16px;margin:26px 0 6px}
+.sub{color:var(--sub);font-size:13px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:34px}
+button{cursor:pointer}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent}.seg button.on{background:var(--acc);color:#fff}
+.note{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px}
+.note.warn{border-color:var(--warn)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.m{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.m b{display:block;font-size:22px}.m span{color:var(--sub);font-size:12px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;white-space:nowrap}
+th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child,.l{text-align:left}
+th{color:var(--sub);font-weight:500;background:var(--card);position:sticky;top:0}
+th.s{cursor:pointer;user-select:none}
+tr:last-child td{border-bottom:0}
+.up{color:var(--up)}.dn{color:var(--dn)}.wn{color:var(--warn)}
+.bars{display:grid;gap:6px;margin:8px 0 12px}
+.br{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;font-size:13px}
+.br i{display:block;height:12px;background:var(--bar);border-radius:6px;min-width:4px}
+.br em{font-style:normal;color:var(--sub);font-size:12px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.filters input{min-width:120px;flex:1;max-width:220px}
+textarea{width:100%;min-height:120px;font:12px/1.4 ui-monospace,Menlo,monospace;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
+footer{margin-top:30px;color:var(--sub);text-align:center}
+details summary{cursor:pointer;color:var(--sub)}
+@media (max-width:640px){.metrics{grid-template-columns:repeat(2,1fr)}.br{grid-template-columns:84px 1fr auto}h1{font-size:20px}th,td{padding:6px 8px}}
+</style>
+</head>
+<body>
+<main>
+<h1>监控面板</h1>
+<div class="sub">HyperX 钱包与 VergeX AI 交易员的当前持仓 · 实时读取 · 北京时间（UTC+8）</div>
+<div class="bar">
+  <button class="pri" id="btnRefresh">刷新</button>
+  <label class="sub">自动刷新 <select id="selAuto"><option value="30">30 秒</option><option value="60" selected>60 秒</option><option value="0">关闭</option></select></label>
+  <span class="sub" id="upd">尚未读取</span>
+</div>
+<div id="notes"></div>
+<div id="importBox"></div>
+<div id="app"></div>
+<footer>只作统计，不是买卖建议。</footer>
+</main>
+<script>
+window.MON_CFG={mode:'mobile',wallets:null,traders:[],vgProxy:null};
+(function(){
+"use strict";
+var CFG=window.MON_CFG||{};
+var MOBILE=CFG.mode==="mobile";
+var HL="https://api.hyperliquid.xyz/info";
+var LS=window.localStorage;
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+var ADDR_RE=/0x[0-9a-fA-F]{40}/g;
+function safe(s){return esc(String(s).replace(ADDR_RE,"0x…"))}
+
+/* ---------- 名单 ---------- */
+function loadWallets(){
+  if(!MOBILE) return CFG.wallets||[];
+  try{var a=JSON.parse(LS.getItem("mon.wallets")||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}
+}
+function parseImport(text){
+  var out=[],seen={};
+  String(text).split(/\r?\n/).forEach(function(line){
+    var m=line.match(/(W\d+)[^0-9a-zA-Z]*?(0x[0-9a-fA-F]{40})/);
+    if(m&&!seen[m[1]]){seen[m[1]]=1;out.push({l:m[1],t:m[2].slice(-4).toLowerCase(),a:m[2]})}
+  });
+  return out;
+}
+function b64urlDecode(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";return decodeURIComponent(escape(atob(s)))}
+function saveWallets(w){LS.setItem("mon.wallets",JSON.stringify(w))}
+if(MOBILE){
+  var h=location.hash||"";
+  var mm=h.match(/[#&]import=([A-Za-z0-9_\-]+)/);
+  if(mm){
+    try{
+      var txt=b64urlDecode(mm[1]), w=parseImport(txt);
+      if(w.length){saveWallets(w);window.__imported=w.length}
+    }catch(e){window.__importErr=true}
+    try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+  }
+}
+var WALLETS=loadWallets();
+var TRADERS=CFG.traders||[];
+
+/* ---------- 工具 ---------- */
+var NF0=new Intl.NumberFormat("en-US",{maximumFractionDigits:0}),NF2=new Intl.NumberFormat("en-US",{maximumFractionDigits:2}),NFS=new Intl.NumberFormat("en-US",{maximumSignificantDigits:6});
+function usd(x){var a=Math.abs(x);return(x<0?"-$":"$")+(a<100?NF2:NF0).format(a)}
+function px(x){return x==null||isNaN(x)?"—":NFS.format(x)}
+function pnl(x){var c=x>0?"up":x<0?"dn":"";return'<span class="'+c+'">'+(x>0?"+":"")+usd(x)+"</span>"}
+function side(s){return s>0?"多":"空"}
+function bj(d){return new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(d).replace(/\//g,"-")}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+
+async function hlPost(body){
+  var err;
+  for(var i=0;i<3;i++){
+    try{
+      var r=await fetch(HL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      if(r.status===429){await sleep(1500*(i+1));err="429";continue}
+      if(!r.ok){err="HTTP "+r.status;await sleep(500);continue}
+      return await r.json();
+    }catch(e){err="网络";await sleep(600)}
+  }
+  throw new Error(err||"失败");
+}
+async function pool(tasks,n){
+  var i=0,res=new Array(tasks.length);
+  async function run(){while(i<tasks.length){var k=i++;try{res[k]=await tasks[k]()}catch(e){res[k]={_err:String(e.message||e)}}}}
+  var ws=[];for(var j=0;j<n;j++)ws.push(run());
+  await Promise.all(ws);return res;
+}
+var DEXES=null;
+async function getDexes(){
+  if(DEXES)return DEXES;
+  try{var r=await hlPost({type:"perpDexs"});DEXES=[""].concat(r.filter(function(x){return x&&x.name}).map(function(x){return x.name}))}
+  catch(e){DEXES=["","xyz","para","io"]}
+  return DEXES;
+}
+
+/* ---------- 取数 ---------- */
+var ACCTS=[],NOTES=[];
+async function loadHL(){
+  var dexes=await getDexes(),tasks=[],idx=[];
+  WALLETS.forEach(function(w,wi){dexes.forEach(function(d){idx.push([wi,d]);tasks.push(function(){var b={type:"clearinghouseState",user:w.a};if(d)b.dex=d;return hlPost(b)})})});
+  var res=await pool(tasks,8);
+  var out=WALLETS.map(function(w){return{k:"W",id:w.l,label:w.l+" …"+w.t,av:0,pos:[],bad:0,time:null}});
+  var now=Date.now();
+  res.forEach(function(s,i){
+    var a=out[idx[i][0]],d=idx[i][1];
+    if(!s||s._err||!s.marginSummary){a.bad++;return}
+    a.time=now;a.av+=parseFloat(s.marginSummary.accountValue)||0;
+    (s.assetPositions||[]).forEach(function(ap){
+      var p=ap.position,sz=parseFloat(p.szi);if(!sz)return;
+      var ntl=Math.abs(parseFloat(p.positionValue));
+      a.pos.push({coin:p.coin,side:sz>0?1:-1,size:Math.abs(sz),ntl:ntl,entry:p.entryPx!=null?parseFloat(p.entryPx):null,mark:ntl/Math.abs(sz),upnl:parseFloat(p.unrealizedPnl)||0,lev:p.leverage?p.leverage.value:null,liq:p.liquidationPx!=null?parseFloat(p.liquidationPx):null});
+    });
+  });
+  return out;
+}
+async function loadVG(){
+  if(!TRADERS.length)return[];
+  var out=[];
+  await Promise.all(TRADERS.map(async function(t,i){
+    var a={k:"T",id:t.l,label:t.l+" "+t.n,av:0,pos:[],bad:0,time:null};
+    try{
+      var r=await fetch(CFG.vgProxy+encodeURIComponent(t.id));
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      var j=await r.json(),d=j.data;
+      a.av=parseFloat(d.account.accountValue)||0;a.time=Date.now();
+      (d.positions||[]).forEach(function(p){
+        var sz=parseFloat(p.size);if(!sz)return;
+        a.pos.push({coin:p.coin,side:p.side==="long"?1:-1,size:Math.abs(sz),ntl:Math.abs(parseFloat(p.notional)),entry:parseFloat(p.entryPrice),mark:parseFloat(p.markPrice),upnl:parseFloat(p.unrealizedPnl)||0,lev:parseFloat(p.leverage),liq:p.liquidationPrice!=null?parseFloat(p.liquidationPrice):null});
+      });
+    }catch(e){a.bad=1;a.err=String(e.message||e)}
+    out[i]=a;
+  }));
+  return out;
+}
+
+/* ---------- 状态 ---------- */
+var ST={src:"all",acct:"all",side:"all",q:"",sort:"ntl",asc:false,onlyOv:true};
+var busy=false,lastOk=null;
+async function refresh(){
+  if(busy)return;busy=true;$("btnRefresh").disabled=true;$("btnRefresh").textContent="读取中…";
+  try{
+    var hl=WALLETS.length?await loadHL():[];
+    var vg=await loadVG();
+    ACCTS=hl.concat(vg);lastOk=new Date();
+    $("upd").textContent="最后更新："+bj(lastOk)+"（北京时间）";
+  }catch(e){$("upd").textContent="读取失败："+safe(e.message||e)}
+  busy=false;$("btnRefresh").disabled=false;$("btnRefresh").textContent="刷新";
+  render();
+}
+
+/* ---------- 渲染 ---------- */
+function scoped(){return ACCTS.filter(function(a){return ST.src==="all"||a.k===ST.src})}
+function flat(){
+  var o=[];scoped().forEach(function(a){a.pos.forEach(function(p){o.push({acct:a.label,aid:a.id,coin:p.coin,side:p.side,size:p.size,ntl:p.ntl,entry:p.entry,mark:p.mark,upnl:p.upnl,lev:p.lev,liq:p.liq})})});return o;
+}
+function render(){
+  var sc=scoped(),fl=flat();
+  var notes=[];
+  if(!WALLETS.length&&!TRADERS.length)notes.push('<div class="note warn">还没有监控名单。请在页面下方「导入名单」里粘贴，或打开带导入链接的网址。</div>');
+  sc.forEach(function(a){if(a.k==="W"&&a.bad)notes.push('<div class="note warn">'+esc(a.label)+'：有 '+a.bad+' 个 dex 本轮读取失败，数字可能不全。</div>');if(a.k==="T"&&a.bad)notes.push('<div class="note warn">'+esc(a.label)+'：VergeX 读取失败（'+safe(a.err||"")+'）。</div>')});
+  if(!TRADERS.length){notes.push('<div class="note">'+(MOBILE?'VergeX 五个 AI 交易员在手机上<b>查不到</b>：VergeX 的接口拒绝来自其他网站的浏览器请求，手机网页直连会被拦。电脑版（Mac 启动器）可以显示。':'VergeX：用「打开监控面板.command」启动才有数据（直接双击 html 文件时浏览器会被 VergeX 拦截）。')+'</div>')}
+  $("notes").innerHTML=notes.join("");
+  if(!ACCTS.length){$("app").innerHTML="";return}
+  var hold=sc.filter(function(a){return a.pos.length}).length;
+  var m={};fl.forEach(function(f){var e=m[f.coin]||(m[f.coin]={coin:f.coin,lg:0,st:0,h:[],ids:{},n:0});if(f.side>0)e.lg+=f.ntl;else e.st+=f.ntl;e.h.push(f.aid+side(f.side));if(!e.ids[f.aid]){e.ids[f.aid]=1;e.n++}});
+  var agg=Object.keys(m).map(function(k){return m[k]}).sort(function(x,y){return y.n-x.n||Math.abs(y.lg-y.st)-Math.abs(x.lg-x.st)});
+  var ov=agg.filter(function(e){return e.n>=2}),cf=ov.filter(function(e){return e.lg>0&&e.st>0});
+  var H="";
+  H+='<div class="metrics"><div class="m"><b>'+hold+' / '+sc.length+'</b><span>有持仓的账户</span></div><div class="m"><b>'+fl.length+'</b><span>持仓条数</span></div><div class="m"><b>'+ov.length+'</b><span>被 ≥2 个账户同时持有的标的</span></div><div class="m"><b class="'+(cf.length?"wn":"")+'">'+cf.length+'</b><span>其中多空分歧</span></div></div>';
+  var nW=ACCTS.filter(function(a){return a.k==="W"}).length,nT=ACCTS.filter(function(a){return a.k==="T"}).length;
+  H+='<div class="bar"><div class="seg">'+[["all","全部（"+ACCTS.length+"）"],["W","HyperX 钱包（"+nW+"）"],["T","VergeX 交易员（"+nT+"）"]].filter(function(x){return x[0]==="all"||(x[0]==="W"?nW:nT)}).map(function(x){return'<button data-src="'+x[0]+'" class="'+(ST.src===x[0]?"on":"")+'">'+x[1]+'</button>'}).join("")+'</div></div>';
+  /* 概览 */
+  H+='<h2>账户概览</h2><div class="sub">账户价值是各 dex 子账户之和；名义是持仓价值；浮盈亏是未实现盈亏。</div><div class="tw"><table><thead><tr><th>账户</th><th>账户价值</th><th>总名义</th><th>多头名义</th><th>空头名义</th><th>净名义</th><th>浮盈亏</th><th>持仓数</th><th>数据时间</th></tr></thead><tbody>';
+  sc.forEach(function(a){
+    var lg=0,st=0,pl=0;a.pos.forEach(function(p){if(p.side>0)lg+=p.ntl;else st+=p.ntl;pl+=p.upnl});
+    var okAcct=a.time!=null;
+    H+='<tr><td>'+esc(a.label)+'</td>'+(okAcct?'<td>'+usd(a.av)+'</td><td>'+usd(lg+st)+'</td><td>'+usd(lg)+'</td><td>'+usd(st)+'</td><td>'+(lg-st>=0?"净多 ":"净空 ")+usd(Math.abs(lg-st))+'</td><td>'+pnl(pl)+'</td><td>'+(a.pos.length?a.pos.length:"空仓")+'</td><td>'+bj(new Date(a.time)).slice(11)+'</td>':'<td colspan="8" class="l sub">查不到</td>')+'</tr>';
+  });
+  H+='</tbody></table></div>';
+  /* 汇总 */
+  H+='<h2>按标的汇总</h2><div class="sub">跨账户合并；同一标的被多个账户持有时标出。</div>';
+  if(ov.length){H+='<div class="bars">'+ov.slice(0,10).map(function(e){return'<div class="br"><span>'+esc(e.coin)+'</span><i style="width:'+(e.n/ov[0].n*100)+'%"></i><em>'+e.n+' 个账户</em></div>'}).join("")+'</div>'}
+  H+='<label class="sub"><input type="checkbox" id="ckOv" '+(ST.onlyOv?"checked":"")+' style="min-height:0"> 只看重叠（≥2 个账户）</label>';
+  var al=ST.onlyOv?ov:agg;
+  H+='<div class="tw" style="margin-top:6px"><table><thead><tr><th>标的</th><th>账户数</th><th>多头名义</th><th>空头名义</th><th>净名义</th><th class="l">持有者</th><th class="l">重叠</th></tr></thead><tbody>'+al.map(function(e){var net=e.lg-e.st;return'<tr><td>'+esc(e.coin)+'</td><td>'+e.n+'</td><td>'+usd(e.lg)+'</td><td>'+usd(e.st)+'</td><td>'+(net>=0?"净多 ":"净空 ")+usd(Math.abs(net))+'</td><td class="l">'+esc(e.h.join("  "))+'</td><td class="l">'+(e.n<2?"—":(e.lg>0&&e.st>0?'<span class="wn">多空分歧</span>':"同向 ×"+e.n))+'</td></tr>'}).join("")+(al.length?"":'<tr><td colspan="7" class="l sub">没有重叠的标的</td></tr>')+'</tbody></table></div>';
+  /* 明细 */
+  var kw=ST.q.trim().toLowerCase();
+  var rows=fl.filter(function(f){return(ST.acct==="all"||f.aid===ST.acct)&&(ST.side==="all"||(ST.side==="long"?f.side>0:f.side<0))&&(!kw||f.coin.toLowerCase().indexOf(kw)>=0)});
+  var dir=ST.asc?1:-1,K=ST.sort;
+  rows.sort(function(x,y){if(K==="coin"||K==="acct")return String(x[K==="acct"?"acct":"coin"]).localeCompare(String(y[K==="acct"?"acct":"coin"]))*(ST.asc?1:-1);var a=x[K]==null?-Infinity:x[K],b=y[K]==null?-Infinity:y[K];return(a-b)*dir});
+  function th(k,t){return'<th class="s" data-sort="'+k+'">'+t+(ST.sort===k?(ST.asc?" ▲":" ▼"):"")+'</th>'}
+  H+='<h2>持仓明细</h2><div class="sub">'+rows.length+' 条。点表头排序；强平价为接口返回值，没有返回的显示 —。</div>';
+  H+='<div class="filters"><select id="fAcct"><option value="all">全部账户</option>'+sc.map(function(a){return'<option value="'+esc(a.id)+'"'+(ST.acct===a.id?" selected":"")+'>'+esc(a.label)+'</option>'}).join("")+'</select><select id="fSide"><option value="all"'+(ST.side==="all"?" selected":"")+'>多和空</option><option value="long"'+(ST.side==="long"?" selected":"")+'>只看多</option><option value="short"'+(ST.side==="short"?" selected":"")+'>只看空</option></select><input id="fQ" placeholder="标的，如 BTC、xyz:MU" value="'+esc(ST.q)+'"></div>';
+  H+='<div class="tw"><table><thead><tr>'+th("acct","账户").replace('<th class="s"','<th class="s l"')+th("coin","标的").replace('<th class="s"','<th class="s l"')+'<th class="l">方向</th><th>数量</th>'+th("ntl","名义")+'<th>开仓价</th><th>现价</th>'+th("upnl","浮盈亏")+th("lev","杠杆")+'<th>强平价</th></tr></thead><tbody>'+rows.map(function(f){return'<tr><td>'+esc(f.acct)+'</td><td class="l">'+esc(f.coin)+'</td><td class="l">'+side(f.side)+'</td><td>'+NFS.format(f.size)+'</td><td>'+usd(f.ntl)+'</td><td>'+px(f.entry)+'</td><td>'+px(f.mark)+'</td><td>'+pnl(f.upnl)+'</td><td>'+(f.lev==null?"—":f.lev+"x")+'</td><td>'+px(f.liq)+'</td></tr>'}).join("")+(rows.length?"":'<tr><td colspan="10" class="l sub">没有符合条件的持仓</td></tr>')+'</tbody></table></div>';
+  H+='<details style="margin-top:22px"><summary>说明</summary><p class="sub">HyperX 钱包每次读主 dex 和全部 HIP-3 dex（xyz、para、io 等），标的带前缀的是 HIP-3 股票/商品永续。现价取自持仓价值÷数量（标记价）。VergeX 来自其公开接口，可能有延迟。页面只读，不下单，不显示完整钱包地址。</p></details>';
+  $("app").innerHTML=H;
+  bind();
+}
+function bind(){
+  var app=$("app");
+  Array.prototype.forEach.call(app.querySelectorAll("[data-src]"),function(b){b.onclick=function(){ST.src=b.getAttribute("data-src");ST.acct="all";render()}});
+  Array.prototype.forEach.call(app.querySelectorAll("[data-sort]"),function(b){b.onclick=function(){var k=b.getAttribute("data-sort");if(ST.sort===k)ST.asc=!ST.asc;else{ST.sort=k;ST.asc=(k==="coin"||k==="acct")}render()}});
+  var c=$("ckOv");if(c)c.onchange=function(){ST.onlyOv=c.checked;render()};
+  var fa=$("fAcct");if(fa)fa.onchange=function(){ST.acct=fa.value;render()};
+  var fs=$("fSide");if(fs)fs.onchange=function(){ST.side=fs.value;render()};
+  var fq=$("fQ");if(fq)fq.oninput=function(){ST.q=fq.value;var pos=fq.selectionStart;render();var n=$("fQ");n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}};
+}
+
+/* ---------- 导入（手机版） ---------- */
+function renderImport(){
+  if(!MOBILE){$("importBox").innerHTML="";return}
+  var n=WALLETS.length;
+  var msg=window.__imported?'<div class="note">已导入 '+window.__imported+' 个钱包（只保存在这台手机的浏览器里）。</div>':(window.__importErr?'<div class="note warn">导入链接解析失败，请改用粘贴。</div>':"");
+  $("importBox").innerHTML=msg+'<details '+(n?"":"open")+' style="margin:10px 0"><summary>导入 / 更换监控名单（当前 '+n+' 个钱包）</summary><p class="sub">每行一个：<code>W1 0x…完整地址</code>。名单只存在本机浏览器（localStorage），不会上传，页面也不会显示完整地址。</p><textarea id="impTxt" placeholder="W1 0x…&#10;W2 0x…"></textarea><div class="bar"><button class="pri" id="impGo">导入并刷新</button><button id="impClr">清除名单</button></div></details>';
+  $("impGo").onclick=function(){var w=parseImport($("impTxt").value);if(!w.length){alert("没有识别到「W编号 + 0x地址」");return}saveWallets(w);WALLETS=w;window.__imported=w.length;$("impTxt").value="";renderImport();refresh()};
+  $("impClr").onclick=function(){if(confirm("清除本机保存的监控名单？")){LS.removeItem("mon.wallets");WALLETS=[];ACCTS=[];window.__imported=0;renderImport();render()}};
+}
+
+/* ---------- 启动 ---------- */
+var timer=null;
+function setAuto(){
+  clearInterval(timer);var s=parseInt($("selAuto").value,10);LS.setItem("mon.auto",String(s));
+  if(s>0)timer=setInterval(function(){if(!document.hidden)refresh()},s*1000);
+}
+$("btnRefresh").onclick=refresh;
+$("selAuto").value=LS.getItem("mon.auto")||"60";if($("selAuto").value==="")$("selAuto").value="60";
+$("selAuto").onchange=setAuto;
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&(!lastOk||Date.now()-lastOk.getTime()>30000))refresh()});
+renderImport();setAuto();
+if(WALLETS.length||TRADERS.length)refresh();else render();
+window.__mon={refresh:refresh,get accts(){return ACCTS}};
+})();
+</script>
+</body>
+</html>
