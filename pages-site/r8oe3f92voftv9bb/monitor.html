@@ -46,7 +46,7 @@ details summary{cursor:pointer;color:var(--sub)}
 </head>
 <body>
 <main>
-<h1>监控面板 <span class="ver" id="ver">版本 1.1</span></h1>
+<h1>监控面板 <span class="ver" id="ver">版本 1.2</span></h1>
 <div class="sub">HyperX 钱包与 VergeX AI 交易员的当前持仓 · 实时读取 · 北京时间（UTC+8）</div>
 <div class="bar">
   <button class="pri" id="btnRefresh">刷新</button>
@@ -97,8 +97,8 @@ if(MOBILE){
     try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
   }
 }
-/* 2026-12-12：按要求移除 W1、W5。手机上已保存的旧名单和以后导入的名单都会自动去掉这两个，并写回本机。 */
-var REMOVED_TAILS={W1:"0a71",W5:"d29a"};
+/* 2026-12-15：按 HyperX 收藏 15 个重新编号 W1-W15，旧的移除 W1/W5 规则取消。 */
+var REMOVED_TAILS={};
 function dropRemoved(w){
   var out=(w||[]).filter(function(x){return !(x&&REMOVED_TAILS[x.l]&&String(x.t||"").toLowerCase()===REMOVED_TAILS[x.l])});
   if(MOBILE&&out.length!==(w||[]).length){try{saveWallets(out)}catch(e){}}
