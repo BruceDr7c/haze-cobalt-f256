@@ -108,6 +108,34 @@ body.lgshort #legend .lg-v2{display:none}
 .side-l{color:var(--up)} .side-s{color:var(--down)}
 .note{color:var(--dim);font-size:11px;margin-top:8px}
 footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
+
+/* 跟单参考页 v2.1 */
+.fp-nav{display:inline-flex;gap:6px;margin-left:10px}
+.fp-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 12px;cursor:pointer;font-size:13px}
+.fp-nav button.on{border-color:#e8a33c;color:#e8a33c}
+#followPage{padding:12px 14px 24px;max-width:1100px;margin:0 auto}
+.fp-sub{color:var(--muted);font-size:12px;margin:2px 0 10px;line-height:1.6}
+#fpWallets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.fp-wbtn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 14px;cursor:pointer;text-align:left;font-size:14px}
+.fp-wbtn.on{border-color:#e8a33c;box-shadow:0 0 0 1px #e8a33c}
+.fp-wbtn .fp-meta{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.fp-score{color:#e8a33c;font-weight:700}
+.fp-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.fp-bar .seg button.on{border-color:#e8a33c;color:#e8a33c}
+#fpStatus{color:var(--muted);font-size:12px}
+#fpMain{display:grid;gap:14px}
+.fp-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.fp-card h3{margin:0 0 4px;font-size:16px}
+.fp-posline{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-bottom:8px}
+.fp-posline b{color:var(--text)}
+.fp-long{color:var(--up)!important}.fp-short{color:var(--down)!important}
+.fp-chart{height:260px;background:rgba(255,255,255,.015);border-radius:8px;overflow:hidden}
+.fp-ind{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:10px}
+.fp-ind>div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+.fp-it{color:var(--muted);font-size:12px}.fp-iv{font-size:15px;font-weight:600;margin-top:2px}
+.fp-id{color:var(--muted);font-size:12px;margin-top:2px;line-height:1.5;word-break:break-all}
+.fp-empty{color:var(--muted);padding:26px;text-align:center;line-height:1.8}
+.fp-empty a{color:#e8a33c}
 </style>
 </head>
 <body>
@@ -116,12 +144,12 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
     <button id="symBtn" aria-label="切换标的"><span class="s" id="tSym">—</span><span class="car">▼</span></button>
     <div class="pxbox"><span class="big num" id="tPx">—</span><span class="bigchg num" id="tChg"></span></div>
   </div>
-  <div class="meta"><span id="tName"></span><span class="ver" style="margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap">版本 2.0</span><span class="status"><span class="dot" id="wsDot"></span><span id="wsTxt">连接中…</span><span id="upd"></span></span></div>
+  <div class="meta"><span id="tName"></span><span class="ver" style="margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap">版本 2.1</span><span class="fp-nav"><button type="button" data-fp-nav="market" class="on">行情</button><button type="button" data-fp-nav="follow">跟单参考</button></span><span class="status"><span class="dot" id="wsDot"></span><span id="wsTxt">连接中…</span><span id="upd"></span></span></div>
 </header>
 
-<section id="watch"></section>
+<section id="watch" data-fp-hide></section>
 
-<main>
+<main data-fp-hide>
   <div class="stats" id="tStats"></div>
   <div class="bar">
     <div class="seg" id="ivSeg"></div>
@@ -140,6 +168,17 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
     <div class="note">只读：地址只保存在这台手机的浏览器里，不会上传或写进网页；每 10 秒刷新，不含任何私钥、不能下单。</div>
   </section>
 </main>
+
+<section id="followPage" style="display:none">
+  <div class="fp-sub">跟单参考：评分分析建议跟的人（评分与真盈亏为 2026-11-18 至 12-18 结果，2026-12-18 评）。持仓标的价格图叠加其持仓均价，指标与行情页同算法。60 秒刷新，只看不动手，下单规则不变。</div>
+  <div id="fpWallets"></div>
+  <div class="fp-bar">
+    <span class="fp-sub" style="margin:0">K线周期</span>
+    <div class="seg" id="fpIvSeg"><button type="button" data-iv="15m">15分</button><button type="button" data-iv="1h" class="on">1小时</button><button type="button" data-iv="4h">4小时</button><button type="button" data-iv="1d">日线</button></div>
+    <span id="fpStatus"></span>
+  </div>
+  <div id="fpMain"><div class="fp-empty">点上方钱包查看持仓。</div></div>
+</section>
 <footer id="foot">数据：HL（Hyperliquid）公共接口。图表：TradingView Lightweight Charts™。仅供查看，不构成交易建议。 · <a href="monitor.html">监控面板</a></footer>
 <script>window.HL_CFG={yf:"api/yf",bars:90,mobile:true};</script>
 <script>/*!
@@ -2391,8 +2430,170 @@ boot();
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
     rightPriceScale:{borderColor:"#2a2a2a",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
-  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=23").catch(()=>{});
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=26").catch(()=>{});
 })();
+</script>
+<script>
+const FOLLOW_ADDRS=null; /* 手机版从 localStorage mon.wallets 读名单 */
+/* ================= 跟单参考页 v2.1（2026-12-18 集成） =================
+   选项为评分分析建议跟的 5 个钱包；指标复用行情页同源函数：
+   TV.stage / TV.atrMatrix / TV.calRsi、XIND.calc.sqzCalc/swingCalc/vcpCalc/vixCalc、
+   WL.run(V2_CODE) MA/EMA 压力支撑带。图表复用 LightweightCharts。
+   地址来源：电脑版由 FOLLOW_ADDRS 配置；手机版从同源 localStorage mon.wallets 读（导入链接同步），页面不写完整地址。 */
+const FP_META=[
+ {l:"W18",t:"1725",s:7.7,pnl:"+62.7万",note:"首选 · 回撤仅4.3%"},
+ {l:"W10",t:"0ab1",s:7.6,pnl:"+92.2万",note:"首选 · 美股多+HYPE空对冲"},
+ {l:"W17",t:"4ce9",s:8.0,pnl:"+5.8万",note:"首选 · 盈亏比5.47"},
+ {l:"W1",t:"0a71",s:8.8,pnl:"+3.98万",note:"备选 · 小账户"},
+ {l:"W2",t:"5c89",s:8.8,pnl:"+0.15万",note:"备选 · 小账户"}
+];
+const FP={cur:"W18",iv:"1h",timer:null,charts:[],seq:0,open:false};
+const fpEl=id=>document.getElementById(id);
+const fpOk=v=>Number.isFinite(v);
+const fpEsc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function fpNum(v,d=2){return fpOk(+v)?(+v).toLocaleString("en-US",{maximumFractionDigits:d}):"查不到";}
+function fpUsd(v){return fpOk(+v)?((+v)<0?"-":"")+"$"+fpNum(Math.abs(+v),0):"查不到";}
+function fpPx(v){if(!fpOk(+v))return"查不到";const a=Math.abs(+v),d=a>=10000?1:a>=100?2:a>=1?3:a>=0.01?5:7;return(+v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+async function fpInfo(payload){
+  const r=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  if(!r.ok)throw new Error("接口 "+r.status);
+  return r.json();
+}
+function fpWallets(){
+  let addrs=(typeof FOLLOW_ADDRS!=="undefined"&&FOLLOW_ADDRS)||null;
+  if(!addrs){
+    try{const a=JSON.parse(localStorage.getItem("mon.wallets")||"[]");addrs={};(Array.isArray(a)?a:[]).forEach(w=>{if(w&&w.l&&w.a)addrs[w.l]={a:w.a,s:w.s};});}catch(e){addrs={};}
+  }
+  return FP_META.map(m=>{const e=addrs[m.l];const a=typeof e==="string"?e:(e&&e.a);const s=(e&&fpOk(+e.s))?+e.s:m.s;return{...m,a:a||null,s};});
+}
+function fpRenderBtns(){
+  const ws=fpWallets();
+  fpEl("fpWallets").innerHTML=ws.map(w=>`<button type="button" class="fp-wbtn${w.l===FP.cur?" on":""}" data-w="${w.l}"><b>${w.l}</b> <span class="fp-score">★ ${w.s}分</span><span class="fp-meta">真盈亏 ${w.pnl} · ${fpEsc(w.note)}${w.a?"":" · 未导入"}</span></button>`).join("");
+  fpEl("fpWallets").querySelectorAll("button").forEach(b=>b.onclick=()=>{FP.cur=b.dataset.w;fpRenderBtns();fpLoad();});
+}
+function fpDispose(){FP.charts.forEach(c=>{try{c.remove()}catch(e){}});FP.charts=[];}
+async function fpLoad(){
+  const seq=++FP.seq,ws=fpWallets(),w=ws.find(x=>x.l===FP.cur)||ws[0];
+  const main=fpEl("fpMain"),status=fpEl("fpStatus");
+  fpDispose();
+  if(!w||!w.a){
+    status.textContent="";
+    main.innerHTML=`<div class="fp-empty">还没导入监控名单，查不到 ${fpEsc(FP.cur)} 的地址。<br>先去<a href="monitor.html">钱包监控页</a>用一键导入链接导入名单，再回来打开跟单参考。</div>`;
+    return;
+  }
+  status.textContent="加载中…";
+  main.innerHTML=`<div class="fp-empty">正在查 ${w.l} 持仓…</div>`;
+  try{
+    const states=await Promise.all(["","xyz"].map(dex=>fpInfo({type:"clearinghouseState",user:w.a,...(dex?{dex}:{})}).catch(()=>null)));
+    if(seq!==FP.seq)return;
+    let pos=[];
+    states.forEach(st=>{((st&&st.assetPositions)||[]).forEach(p=>{const q=p.position;if(q&&+q.szi)pos.push(q);});});
+    pos.sort((x,y)=>Math.abs(+y.positionValue||0)-Math.abs(+x.positionValue||0));
+    if(!pos.length){status.textContent="更新 "+new Date().toLocaleTimeString("zh-CN",{hour12:false});main.innerHTML=`<div class="fp-empty">${w.l} 当前无持仓（主市场+xyz 都查了）。</div>`;return;}
+    main.innerHTML=pos.map((q,i)=>fpCardHtml(q,i)).join("");
+    status.textContent=`${w.l} 共 ${pos.length} 个持仓 · 更新 `+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+    for(let i=0;i<pos.length;i++){if(seq!==FP.seq)return;await fpFillCard(pos[i],i,seq);}
+  }catch(e){
+    if(seq!==FP.seq)return;
+    status.textContent="";
+    main.innerHTML=`<div class="fp-empty">查持仓失败（${fpEsc(e.message||e)}），稍后自动重试。</div>`;
+  }
+}
+function fpCardHtml(q,i){
+  const sz=+q.szi,long=sz>0,upnl=+q.unrealizedPnl;
+  const lev=q.leverage&&q.leverage.value;
+  return `<section class="fp-card" id="fpCard${i}">
+    <h3>${fpEsc(q.coin)} <span class="${long?"fp-long":"fp-short"}">${long?"多":"空"} ${fpNum(Math.abs(sz),4)}</span></h3>
+    <div class="fp-posline num">
+      <span>名义额 <b>${fpUsd(+q.positionValue)}</b></span>
+      <span>均价 <b>${fpPx(+q.entryPx)}</b></span>
+      <span>浮盈 <b class="${upnl>=0?"fp-long":"fp-short"}">${fpUsd(upnl)}</b></span>
+      <span>杠杆 <b>${lev?lev+"x":"查不到"}</b></span>
+      <span>强平价 <b>${q.liquidationPx?fpPx(+q.liquidationPx):"—"}</b></span>
+    </div>
+    <div class="fp-chart" id="fpChart${i}"><div class="fp-empty">K线加载中…</div></div>
+    <div class="fp-ind" id="fpInd${i}"></div>
+  </section>`;
+}
+async function fpFillCard(q,i,seq){
+  const ivSec={"15m":900,"1h":3600,"4h":14400,"1d":86400}[FP.iv]||3600;
+  const end=Date.now(),start=end-400*ivSec*1000;
+  let bars=[];
+  try{
+    const raw=await fpInfo({type:"candleSnapshot",req:{coin:q.coin,interval:FP.iv,startTime:start,endTime:end}});
+    bars=(raw||[]).map(d=>({time:Math.floor(d.t/1000)+8*3600,open:+d.o,high:+d.h,low:+d.l,close:+d.c,vol:+d.v})).filter(b=>fpOk(b.close));
+  }catch(e){bars=[];}
+  if(seq!==FP.seq)return;
+  const chartEl=fpEl("fpChart"+i),indEl=fpEl("fpInd"+i);
+  if(!chartEl)return;
+  if(bars.length<30){chartEl.innerHTML=`<div class="fp-empty">K线查不到或太少（${bars.length} 根），指标不算。</div>`;if(indEl)indEl.innerHTML="";return;}
+  fpDrawChart(chartEl,bars,+q.entryPx);
+  if(indEl)indEl.innerHTML=fpIndicators(bars,+q.entryPx);
+}
+function fpDrawChart(el,bars,entry){
+  el.innerHTML="";
+  const chart=LightweightCharts.createChart(el,{height:260,layout:{background:{color:"transparent"},textColor:"#8f8f8f",fontSize:11},
+    grid:{vertLines:{color:"rgba(255,255,255,.04)"},horzLines:{color:"rgba(255,255,255,.04)"}},
+    timeScale:{timeVisible:true,secondsVisible:false,borderColor:"#2a2a2a"},rightPriceScale:{borderColor:"#2a2a2a"}});
+  FP.charts.push(chart);
+  const cs=chart.addSeries(LightweightCharts.CandlestickSeries,{upColor:"#2ebd85",downColor:"#f6465d",wickUpColor:"#2ebd85",wickDownColor:"#f6465d",borderVisible:false});
+  cs.setData(bars.map(b=>({time:b.time,open:b.open,high:b.high,low:b.low,close:b.close})));
+  const close=bars.map(b=>b.close);
+  const ema20=WL.ta.ema(close,20),sma50=WL.ta.sma(close,50);
+  const mk=(arr,color)=>{const s=chart.addSeries(LightweightCharts.LineSeries,{color,lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+    s.setData(bars.map((b,j)=>fpOk(arr[j])?{time:b.time,value:arr[j]}:{time:b.time}));};
+  mk(ema20,"#00BCD4");mk(sma50,"#FF9800");
+  if(fpOk(entry)&&entry>0)cs.createPriceLine({price:entry,color:"#e8a33c",lineWidth:1,lineStyle:LightweightCharts.LineStyle.Dashed,axisLabelVisible:true,title:"均价"});
+  chart.timeScale().fitContent();
+  const ro=()=>{try{chart.applyOptions({width:el.clientWidth})}catch(e){}};
+  ro();window.addEventListener("resize",ro,{once:true});
+}
+function fpIndBox(t,v,d){return `<div><div class="fp-it">${t}</div><div class="fp-iv">${v}</div><div class="fp-id">${d||""}</div></div>`;}
+function fpIndicators(bars,entry){
+  const n=bars.length,last=n-1,out=[];
+  try{const st=TV.stage(bars),k=st.stage[last],info=TV.ST[k];
+    out.push(fpIndBox("K线阶段 Stage",info?`${info.k} ${info.zh}`:"查不到",`距SMA50延伸 ${fpOk(st.atrx[last])?st.atrx[last].toFixed(1)+" ATR":"查不到"}`));}catch(e){out.push(fpIndBox("K线阶段 Stage","查不到",""));}
+  try{const m=TV.atrMatrix(bars);
+    out.push(fpIndBox("ATR矩阵 14·50",m?`ATR ${fpPx(m.atr)}（${fpNum(m.atrRatio)}%）`:"查不到",
+      m?`距SMA50 ${fpOk(m.extAtr)?m.extAtr.toFixed(2)+" ATR":"查不到"} · 止损参考 ${fpPx(m.stopM1)} / ${fpPx(m.stopM2)}`:""));}catch(e){out.push(fpIndBox("ATR矩阵 14·50","查不到",""));}
+  try{const r=TV.calRsi(bars);
+    out.push(fpIndBox("校准RSI 14",fpOk(r.rsi[last])?r.rsi[last].toFixed(1):"查不到",
+      `z分 ${fpOk(r.z[last])?r.z[last].toFixed(2):"查不到"} · 快中枢 ${fpOk(r.centerFast[last])?r.centerFast[last].toFixed(1):"查不到"}`));}catch(e){out.push(fpIndBox("校准RSI 14","查不到",""));}
+  try{const res=WL.run(V2_CODE,bars,V2_PARAMS);
+    const logs=(res.logs||[]).slice(-2).join("；");
+    const marks=(res.markers||[]).filter(m=>m.i>=n-30).slice(-2).map(m=>m.text).join("、");
+    out.push(fpIndBox("MA/EMA 压力支撑带",marks||"近30根无买卖点提示",fpEsc(logs)));}catch(e){out.push(fpIndBox("MA/EMA 压力支撑带","查不到",""));}
+  try{const sq=XIND.calc.sqzCalc(bars),state=sq.state[last];
+    out.push(fpIndBox("Squeeze 挤压",state==="on"?"挤压中（蓄势）":state==="off"?"已释放":"无挤压",
+      `动量 ${fpOk(sq.val[last])?sq.val[last].toFixed(3):"查不到"}`));}catch(e){out.push(fpIndBox("Squeeze 挤压","查不到",""));}
+  try{const sw=XIND.calc.swingCalc(bars,5),ev=sw.ev[sw.ev.length-1],piv=sw.piv[sw.piv.length-1];
+    out.push(fpIndBox("摆动结构",sw.trend===1?"上升结构":sw.trend===-1?"下降结构":"无明确结构",
+      `${ev?`最近 ${ev.k} @ ${fpPx(ev.p)}`:"无BOS/CHoCH"}${piv&&piv.lab?` · 最近摆动 ${piv.lab} @ ${fpPx(piv.p)}`:""}`));}catch(e){out.push(fpIndBox("摆动结构","查不到",""));}
+  try{const vc=XIND.calc.vcpCalc(bars,FP.iv,{});
+    const name={brk:"已突破",near:"接近突破位",forming:"收缩形成中",fail:"形态失效",none:"无VCP形态"}[vc?vc.state:"none"]||"查不到";
+    out.push(fpIndBox("VCP 波动收缩",name,vc&&vc.base?`枢轴 ${fpPx(vc.base.P)} · 距离 ${fpOk(vc.dist)?vc.dist.toFixed(1)+"%":"查不到"} · ${vc.T}段收缩`:""));}catch(e){out.push(fpIndBox("VCP 波动收缩","查不到",""));}
+  try{const vx=XIND.calc.vixCalc(bars);
+    out.push(fpIndBox("VixFix 恐慌",fpOk(vx.wvf[last])?vx.wvf[last].toFixed(1):"查不到",
+      fpOk(vx.upper[last])&&vx.wvf[last]>=vx.upper[last]?"触及恐慌带（常对应阶段底）":"未触恐慌带"));}catch(e){out.push(fpIndBox("VixFix 恐慌","查不到",""));}
+  return out.join("");
+}
+function fpShow(open){
+  FP.open=open;
+  document.querySelectorAll("[data-fp-hide]").forEach(el=>{el.style.display=open?"none":"";});
+  fpEl("followPage").style.display=open?"":"none";
+  document.querySelectorAll("[data-fp-nav]").forEach(b=>b.classList.toggle("on",(b.dataset.fpNav==="follow")===open));
+  if(open){fpRenderBtns();fpLoad();
+    if(FP.timer)clearInterval(FP.timer);
+    FP.timer=setInterval(()=>{if(FP.open)fpLoad();},60000);
+  }else if(FP.timer){clearInterval(FP.timer);FP.timer=null;fpDispose();}
+}
+document.querySelectorAll("[data-fp-nav]").forEach(b=>b.onclick=()=>fpShow(b.dataset.fpNav==="follow"));
+document.querySelectorAll("#fpIvSeg button").forEach(b=>b.onclick=()=>{
+  FP.iv=b.dataset.iv;
+  document.querySelectorAll("#fpIvSeg button").forEach(x=>x.classList.toggle("on",x===b));
+  fpLoad();
+});
+
 </script>
 </body>
 </html>
