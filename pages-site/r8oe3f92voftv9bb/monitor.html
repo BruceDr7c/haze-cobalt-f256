@@ -52,7 +52,7 @@ details summary{cursor:pointer;color:var(--sub)}
 </head>
 <body>
 <main>
-<h1>监控面板 <span class="ver" id="ver">版本 1.5</span></h1>
+<h1>监控面板 <span class="ver" id="ver">版本 1.6</span></h1>
 <div class="sub">HyperX 钱包的当前持仓 · 实时读取 · 北京时间（UTC+8）</div>
 <div class="bar">
   <button class="pri" id="btnRefresh">刷新</button>
@@ -103,7 +103,7 @@ if(MOBILE){
     try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
   }
 }
-/* 2026-12-15：按 HyperX 收藏 15 个重新编号 W1-W15，旧的移除 W1/W5 规则取消。 */
+/* 2026-12-19：删两个小仓位钱包，名单重新编号为 W1-W16，靠新导入链接同步。 */
 var REMOVED_TAILS={};
 function dropRemoved(w){
   var out=(w||[]).filter(function(x){return !(x&&REMOVED_TAILS[x.l]&&String(x.t||"").toLowerCase()===REMOVED_TAILS[x.l])});
@@ -246,7 +246,7 @@ function renderImport(){
   var n=WALLETS.length;
   if(window.__imported===-1)window.__imported=WALLETS.length;
   var msg=window.__imported?'<div class="note">已导入 '+window.__imported+' 个钱包（只保存在这台手机的浏览器里）。</div>':(window.__importErr?'<div class="note warn">导入链接解析失败，请改用粘贴。</div>':"");
-  $("importBox").innerHTML=msg+'<details '+(n?"":"open")+' style="margin:10px 0"><summary>导入 / 更换监控名单（当前 '+n+' 个钱包）</summary><p class="sub">每行一个：<code>W1 0x…完整地址 8.8</code>（末尾分数可省略）。名单只存在本机浏览器（localStorage），不会上传，页面也不会显示完整地址。</p><textarea id="impTxt" placeholder="W1 0x…&#10;W2 0x…"></textarea><div class="bar"><button class="pri" id="impGo">导入并刷新</button><button id="impClr">清除名单</button></div></details>';
+  $("importBox").innerHTML=msg+'<details '+(n?"":"open")+' style="margin:10px 0"><summary>导入 / 更换监控名单（当前 '+n+' 个钱包）</summary><p class="sub">每行一个：<code>W1 0x…完整地址 7.5</code>（末尾分数可省略）。名单只存在本机浏览器（localStorage），不会上传，页面也不会显示完整地址。</p><textarea id="impTxt" placeholder="W1 0x…&#10;W2 0x…"></textarea><div class="bar"><button class="pri" id="impGo">导入并刷新</button><button id="impClr">清除名单</button></div></details>';
   $("impGo").onclick=function(){var w=parseImport($("impTxt").value);if(!w.length){alert("没有识别到「W编号 + 0x地址」");return}w=dropRemoved(w);saveWallets(w);WALLETS=w;window.__imported=w.length;$("impTxt").value="";renderImport();refresh()};
   $("impClr").onclick=function(){if(confirm("清除本机保存的监控名单？")){LS.removeItem("mon.wallets");WALLETS=[];ACCTS=[];window.__imported=0;renderImport();render()}};
 }
