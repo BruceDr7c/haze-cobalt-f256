@@ -109,7 +109,7 @@ body.lgshort #legend .lg-v2{display:none}
 .note{color:var(--dim);font-size:11px;margin-top:8px}
 footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 
-/* 跟单参考页 v2.6：静默刷新，不重建卡片/图表，保留滚动与缩放 */
+/* 跟单参考页 v2.7：静默刷新，不重建卡片/图表，保留滚动与缩放 */
 .fp-nav{display:inline-flex;gap:6px;margin-left:10px}
 .fp-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 12px;cursor:pointer;font-size:13px}
 .fp-nav button.on{border-color:#e8a33c;color:#e8a33c}
@@ -864,10 +864,10 @@ function initChart(){
   const el=$("chart");
   chart=LWC.createChart(el,{
     autoSize:true,
-    layout:{attributionLogo:false,background:{type:"solid",color:"#f5f0e8"},textColor:"#7a6f61",fontSize:11,fontFamily:'-apple-system,"PingFang SC",sans-serif'},
-    grid:{vertLines:{color:"#e3d5c2"},horzLines:{color:"#e3d5c2"}},
-    rightPriceScale:{borderColor:"#e3d5c2",scaleMargins:{top:.08,bottom:.22}},
-    timeScale:{borderColor:"#e3d5c2",timeVisible:true,secondsVisible:false,rightOffset:6},
+    layout:{attributionLogo:false,background:{type:"solid",color:"#c2b9aa"},textColor:"#4d4436",fontSize:11,fontFamily:'-apple-system,"PingFang SC",sans-serif'},
+    grid:{vertLines:{color:"#a89c88"},horzLines:{color:"#a89c88"}},
+    rightPriceScale:{borderColor:"#a89c88",scaleMargins:{top:.08,bottom:.22}},
+    timeScale:{borderColor:"#a89c88",timeVisible:true,secondsVisible:false,rightOffset:6},
     crosshair:{mode:0,vertLine:{color:"#555",labelBackgroundColor:"#454040"},horzLine:{color:"#555",labelBackgroundColor:"#454040"}},
     localization:{locale:"zh-CN",dateFormat:"yyyy-MM-dd"},
   });
@@ -2074,15 +2074,15 @@ const DRAW = (() => {
   const CSS=`
 #chartBox.dw-on #chart{left:${TBW}px}
 #chartBox.dw-on #legend{left:${TBW+(MOBILE?8:12)}px}
-.dw-tb{position:absolute;left:0;top:0;bottom:0;width:${TBW}px;z-index:5;background:#efe6d8;border-right:1px solid var(--line);display:none;flex-direction:column;align-items:center;gap:1px;padding:4px 0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
+.dw-tb{position:absolute;left:0;top:0;bottom:0;width:${TBW}px;z-index:5;background:#b3a893;border-right:1px solid var(--line);display:none;flex-direction:column;align-items:center;gap:1px;padding:4px 0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
 #chartBox.dw-on .dw-tb{display:flex}
 .dw-tb::-webkit-scrollbar{display:none}
-.dw-b{position:relative;flex:0 0 auto;width:${MOBILE?32:34}px;height:${MOBILE?32:34}px;display:flex;align-items:center;justify-content:center;background:none;border:0;border-radius:5px;color:#5b5044;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
-.dw-b:hover{background:var(--hover);color:#fff}
-.dw-b.on{color:var(--accent);background:#e9dcc8}
+.dw-b{position:relative;flex:0 0 auto;width:${MOBILE?32:34}px;height:${MOBILE?32:34}px;display:flex;align-items:center;justify-content:center;background:none;border:0;border-radius:5px;color:#4d4436;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+.dw-b:hover{background:#a89c88;color:#2b2620}
+.dw-b.on{color:var(--accent);background:#a89c88}
 .dw-b .dw-ar{position:absolute;right:2px;bottom:2px;width:0;height:0;border-left:4px solid transparent;border-bottom:4px solid #6f6a6a}
 .dw-sep{flex:0 0 1px;width:24px;background:var(--line);margin:4px 0}
-.dw-fly,.dw-menu{position:absolute;z-index:8;display:none;background:#fffaf2;border:1px solid #343030;border-radius:7px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.55);min-width:150px;font-size:12px}
+.dw-fly,.dw-menu{position:absolute;z-index:8;display:none;background:#c9c0b0;border:1px solid #343030;border-radius:7px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.55);min-width:150px;font-size:12px}
 .dw-fly button,.dw-menu button{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:#d6d6d6;padding:${MOBILE?"8px":"6px"} 10px;border-radius:5px;cursor:pointer;text-align:left;white-space:nowrap;font-size:12.5px}
 .dw-fly button:hover,.dw-fly button.on,.dw-menu button:hover{background:var(--hover);color:#fff}
 .dw-fly button.on{color:var(--accent)}
@@ -2429,13 +2429,13 @@ boot();
   body.classList.add("lgshort");
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
-    rightPriceScale:{borderColor:"#e3d5c2",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
+    rightPriceScale:{borderColor:"#a89c88",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
   if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=27").catch(()=>{});
 })();
 </script>
 <script>
 const FOLLOW_ADDRS=null; /* 手机版从 localStorage mon.wallets 读名单 */
-/* ================= 跟单参考页 v2.6（2026-12-18 静默刷新修复） =================
+/* ================= 跟单参考页 v2.7（2026-12-18 静默刷新修复） =================
    选项为评分分析建议跟的 5 个钱包；指标复用行情页同源函数：
    TV.stage / TV.atrMatrix / TV.calRsi、XIND.calc.sqzCalc/swingCalc/vcpCalc/vixCalc、
    WL.run(V2_CODE) MA/EMA 压力支撑带。图表复用 LightweightCharts。
@@ -2576,9 +2576,9 @@ function fpUpdateChart(c,bars,entry){
   const lineData=arr=>bars.map((b,j)=>fpOk(arr[j])?{time:b.time,value:arr[j]}:{time:b.time});
   if(!c.chart||c.iv!==FP.iv){
     fpDisposeCard(c);c.chartEl.innerHTML="";
-    const chart=LightweightCharts.createChart(c.chartEl,{height:260,layout:{background:{color:"transparent"},textColor:"#7a6f61",fontSize:11},
+    const chart=LightweightCharts.createChart(c.chartEl,{height:260,layout:{background:{color:"transparent"},textColor:"#4d4436",fontSize:11},
       grid:{vertLines:{color:"rgba(122,111,97,.15)"},horzLines:{color:"rgba(122,111,97,.15)"}},
-      timeScale:{timeVisible:true,secondsVisible:false,borderColor:"#e3d5c2"},rightPriceScale:{borderColor:"#e3d5c2"}});
+      timeScale:{timeVisible:true,secondsVisible:false,borderColor:"#a89c88"},rightPriceScale:{borderColor:"#a89c88"}});
     c.chart=chart;c.iv=FP.iv;
     c.cs=chart.addSeries(LightweightCharts.CandlestickSeries,{upColor:"#1a7f4b",downColor:"#c0392b",wickUpColor:"#1a7f4b",wickDownColor:"#f6465d",borderVisible:false});
     c.emaS=chart.addSeries(LightweightCharts.LineSeries,{color:"#00BCD4",lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
