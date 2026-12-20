@@ -109,7 +109,7 @@ body.lgshort #legend .lg-v2{display:none}
 .note{color:var(--dim);font-size:11px;margin-top:8px}
 footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 
-/* 跟单参考页 v2.9：静默刷新，不重建卡片/图表，保留滚动与缩放 */
+/* 跟单参考页 v3.0：静默刷新，不重建卡片/图表，保留滚动与缩放 */
 .fp-nav{display:inline-flex;gap:6px;margin-left:10px}
 .fp-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 12px;cursor:pointer;font-size:13px}
 .fp-nav button.on{border-color:#e8a33c;color:#e8a33c}
@@ -137,7 +137,7 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 .fp-empty{color:var(--muted);padding:26px;text-align:center;line-height:1.8}
 .fp-empty a{color:#e8a33c}
 </style>
-<style>/* warm-dense 2026-12-20 */body{font-family:ui-monospace,Menlo,'PingFang SC',monospace!important}div,button,section,table,input,select{border-radius:3px!important}td,th{padding-top:4px!important;padding-bottom:4px!important}</style><style>/* layout-tighten 2026-12-20 */#chartBox.sub1{height:clamp(460px,64vh,780px)!important}#chartBox.sub2{height:clamp(560px,76vh,920px)!important}#pos{padding:2px 14px 12px!important}.pos-h{padding:8px 0 6px!important;gap:8px 18px!important}.sum{margin-bottom:6px!important;gap:4px 20px!important}</style></head>
+<style>/* warm-dense 2026-12-20 */body{font-family:ui-monospace,Menlo,'PingFang SC',monospace!important}div,button,section,table,input,select{border-radius:3px!important}td,th{padding-top:4px!important;padding-bottom:4px!important}</style><style>/* layout-tighten 2026-12-20 */#chartBox.sub1{height:clamp(460px,64vh,780px)!important}#chartBox.sub2{height:clamp(560px,76vh,920px)!important}#pos{padding:2px 14px 12px!important}.pos-h{padding:8px 0 6px!important;gap:8px 18px!important}.sum{margin-bottom:6px!important;gap:4px 20px!important}</style><style>/* fill-viewport 2026-12-20 */#chartBox.sub1,#chartBox.sub2,#chartBox.sub3{height:clamp(520px,calc(100vh - 188px),980px)!important}@media(max-width:760px){#chartBox.sub1{height:72vh!important}#chartBox.sub2{height:82vh!important}#chartBox.sub3{height:92vh!important}}</style></head>
 <body>
 <header id="hdr">
   <div class="hrow">
@@ -2435,7 +2435,7 @@ boot();
 </script>
 <script>
 const FOLLOW_ADDRS=null; /* 手机版从 localStorage mon.wallets 读名单 */
-/* ================= 跟单参考页 v2.9（2026-12-18 静默刷新修复） =================
+/* ================= 跟单参考页 v3.0（2026-12-18 静默刷新修复） =================
    选项为评分分析建议跟的 5 个钱包；指标复用行情页同源函数：
    TV.stage / TV.atrMatrix / TV.calRsi、XIND.calc.sqzCalc/swingCalc/vcpCalc/vixCalc、
    WL.run(V2_CODE) MA/EMA 压力支撑带。图表复用 LightweightCharts。
