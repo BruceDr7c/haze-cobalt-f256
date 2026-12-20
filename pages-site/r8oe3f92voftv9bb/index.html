@@ -15,9 +15,9 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{
-  --bg:#111111; --panel:#181717; --panel2:#1f1d1d; --hover:#262323; --line:#2a2a2a;
-  --text:#ededed; --muted:#8f8f8f; --dim:#5e5a5a; --accent:#ff6b4a;
-  --up:#2ebd85; --down:#f6465d; --upbg:rgba(46,189,133,.12); --downbg:rgba(246,70,93,.12);
+  --bg:#0b0e11; --panel:#1e2329; --panel2:#161a1e; --hover:#2b3139; --line:#2b3139;
+  --text:#eaecef; --muted:#848e9c; --dim:#5e6673; --accent:#f0b90b;
+  --up:#0ecb81; --down:#f6465d; --upbg:rgba(14,203,129,.12); --downbg:rgba(246,70,93,.12);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
@@ -109,7 +109,7 @@ body.lgshort #legend .lg-v2{display:none}
 .note{color:var(--dim);font-size:11px;margin-top:8px}
 footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 
-/* 跟单参考页 v2.3：静默刷新，不重建卡片/图表，保留滚动与缩放 */
+/* 跟单参考页 v2.4：静默刷新，不重建卡片/图表，保留滚动与缩放 */
 .fp-nav{display:inline-flex;gap:6px;margin-left:10px}
 .fp-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 12px;cursor:pointer;font-size:13px}
 .fp-nav button.on{border-color:#e8a33c;color:#e8a33c}
@@ -2435,7 +2435,7 @@ boot();
 </script>
 <script>
 const FOLLOW_ADDRS=null; /* 手机版从 localStorage mon.wallets 读名单 */
-/* ================= 跟单参考页 v2.3（2026-12-18 静默刷新修复） =================
+/* ================= 跟单参考页 v2.4（2026-12-18 静默刷新修复） =================
    选项为评分分析建议跟的 5 个钱包；指标复用行情页同源函数：
    TV.stage / TV.atrMatrix / TV.calRsi、XIND.calc.sqzCalc/swingCalc/vcpCalc/vixCalc、
    WL.run(V2_CODE) MA/EMA 压力支撑带。图表复用 LightweightCharts。
