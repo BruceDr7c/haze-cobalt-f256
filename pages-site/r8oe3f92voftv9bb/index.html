@@ -109,7 +109,7 @@ body.lgshort #legend .lg-v2{display:none}
 .note{color:var(--dim);font-size:11px;margin-top:8px}
 footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 
-/* 跟单参考页 v2.7：静默刷新，不重建卡片/图表，保留滚动与缩放 */
+/* 跟单参考页 v2.8：静默刷新，不重建卡片/图表，保留滚动与缩放 */
 .fp-nav{display:inline-flex;gap:6px;margin-left:10px}
 .fp-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 12px;cursor:pointer;font-size:13px}
 .fp-nav button.on{border-color:#e8a33c;color:#e8a33c}
@@ -321,18 +321,18 @@ const TV = (() => {
 
   /* ---------- 1. K 线阶段分析 ---------- */
   const ST = [null,
-    {k:'1A', zh:'筑底',     rgb:[255,217,0]},
-    {k:'1B', zh:'均值回归', rgb:[165,206,3]},
-    {k:'2A', zh:'多头趋势', rgb:[89,191,94]},
-    {k:'2B', zh:'突破确认', rgb:[71,153,75]},
-    {k:'2C', zh:'多头延伸', rgb:[46,102,55]},
-    {k:'2D', zh:'多头衰竭', rgb:[10,105,123]},
-    {k:'3A', zh:'多头减弱', rgb:[63,94,205]},
-    {k:'3B', zh:'减弱确认', rgb:[169,206,244]},
-    {k:'4A', zh:'空头趋势', rgb:[255,93,93]},
-    {k:'4B', zh:'破位确认', rgb:[183,0,76]},
-    {k:'4C', zh:'空头延伸', rgb:[182,129,234]},
-    {k:'NA', zh:'未定义',   rgb:[160,160,160]}];
+    {k:'1A', zh:'筑底',     rgb:[183,121,31]},
+    {k:'1B', zh:'均值回归', rgb:[107,142,0]},
+    {k:'2A', zh:'多头趋势', rgb:[26,127,75]},
+    {k:'2B', zh:'突破确认', rgb:[15,107,58]},
+    {k:'2C', zh:'多头延伸', rgb:[20,83,45]},
+    {k:'2D', zh:'多头衰竭', rgb:[14,107,122]},
+    {k:'3A', zh:'多头减弱', rgb:[47,79,184]},
+    {k:'3B', zh:'减弱确认', rgb:[74,127,201]},
+    {k:'4A', zh:'空头趋势', rgb:[192,57,43]},
+    {k:'4B', zh:'破位确认', rgb:[142,14,58]},
+    {k:'4C', zh:'空头延伸', rgb:[122,63,160]},
+    {k:'NA', zh:'未定义',   rgb:[107,98,87]}];
   function stage(bars, p = {}) {
     const lenATR=p.lenATR??14, boLookback=p.boLookback??20, basingBandATR=p.basingBandATR??1.0, maCompressionATR=p.maCompressionATR??1.5, mode=p.atrxMode??'pct';
     const n=bars.length, close=bars.map(b=>b.close), high=bars.map(b=>b.high), low=bars.map(b=>b.low);
@@ -2435,7 +2435,7 @@ boot();
 </script>
 <script>
 const FOLLOW_ADDRS=null; /* 手机版从 localStorage mon.wallets 读名单 */
-/* ================= 跟单参考页 v2.7（2026-12-18 静默刷新修复） =================
+/* ================= 跟单参考页 v2.8（2026-12-18 静默刷新修复） =================
    选项为评分分析建议跟的 5 个钱包；指标复用行情页同源函数：
    TV.stage / TV.atrMatrix / TV.calRsi、XIND.calc.sqzCalc/swingCalc/vcpCalc/vixCalc、
    WL.run(V2_CODE) MA/EMA 压力支撑带。图表复用 LightweightCharts。
