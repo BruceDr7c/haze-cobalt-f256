@@ -1811,7 +1811,7 @@ const DRAW = (() => {
     return {t:i2t(i),p};
   }
   const XY = pt => { const x=t2x(pt.t), y=p2y(pt.p); return x==null||y==null?null:{x,y}; };
-  function paneSize(){ let W=chart.timeScale().width(), H=0; try{ H=chart.panes()[0].getHeight(); }catch(e){} if(!H) H=chartEl.clientHeight-28; return {W,H}; }
+  function paneSize(){ let W=chart.timeScale().width()||(chartEl.clientWidth-64), H=0; try{ H=chart.panes()[0].getHeight(); }catch(e){} if(!H) H=chartEl.clientHeight-28; return {W,H}; }
 
   /* ---------- 绘制 ---------- */
   const alpha = (c,a) => { const h=c.replace("#",""); const n=parseInt(h.length===3?h.split("").map(x=>x+x).join(""):h,16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; };
