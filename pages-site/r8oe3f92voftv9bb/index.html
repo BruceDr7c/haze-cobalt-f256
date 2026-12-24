@@ -149,6 +149,13 @@ header{background:linear-gradient(100deg,rgba(94,117,142,.34),rgba(23,28,36,.78)
 #watch,.wbar,.grp{background:#1D232E}
 footer{background:transparent;color:#B9A8AC}
 </style>
+<style>/* axis-fix 2026-12-24 时间轴被挤出视口修复：chartBox高度贴合视口(扣顶栏/统计/指标条约196px)，轴条实底置顶，刻度色提亮 */
+#chartBox{height:calc(100dvh - 196px)!important;min-height:440px!important}
+#chartBox.sub1,#chartBox.sub2,#chartBox.sub3{height:calc(100dvh - 196px)!important;min-height:440px!important}
+@media(max-width:760px){#chartBox,#chartBox.sub1,#chartBox.sub2,#chartBox.sub3{height:calc(100dvh - 210px)!important;min-height:420px!important}}
+#timeAxis{z-index:6;background:#14181F;border-top:1px solid rgba(214,164,168,.35)}
+#timeAxis span{color:#C9B8BC!important}
+</style>
 </head>
 <body>
 <header id="hdr">
@@ -905,7 +912,7 @@ function initChart(){
       const lab=span>180*86400?`${d.getUTCFullYear()}-${p(d.getUTCMonth()+1)}`:span>2*86400?`${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())}`:`${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
       if(lab===lastLab||x-lastX<72)continue;
       lastX=x;lastLab=lab;
-      h+=`<span style="left:${x}px">${lab}</span>`; }
+      h+=`<span style="left:${x+el.offsetLeft}px">${lab}</span>`; }
     ax.innerHTML=h;
   }catch(e){} };
   chart.timeScale().subscribeVisibleLogicalRangeChange(renderAxis);
