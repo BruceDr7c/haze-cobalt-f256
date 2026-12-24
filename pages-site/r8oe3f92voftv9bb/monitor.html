@@ -49,17 +49,19 @@ footer{margin-top:30px;color:var(--sub);text-align:center}
 details summary{cursor:pointer;color:var(--sub)}
 @media (max-width:640px){.metrics{grid-template-columns:repeat(2,1fr)}.br{grid-template-columns:84px 1fr auto}h1{font-size:20px}th,td{padding:6px 8px}}
 
-/* Ocean Solitude 试点 2026-12-24：外框+卡片氛围，数据区实底，数字/涨跌色不变 */
-:root{--bg:#07111F;--card:#0B1B30;--line:rgba(120,176,190,.28);--sub:#9db8c4;--acc:#78B0BE;--bar:#78B0BE}
-body{background:linear-gradient(160deg,#07111F 0%,#10283f 38%,#244A73 72%,#1d3a4a 100%) fixed;color:#EAF3F5}
-main{background:radial-gradient(900px 420px at 85% -5%,rgba(120,176,190,.20),transparent 60%)}
-h1{color:#EAF3F5}h2{color:#cfe6ec}
-.m,.note,.tw{background:rgba(11,27,48,.92);border-color:rgba(120,176,190,.30);box-shadow:0 6px 24px rgba(0,0,0,.35)}
-table{background:#0B1B30}th{background:#10283f;color:#9db8c4}
-button,select,input,textarea{background:#0B1B30;border-color:rgba(120,176,190,.35);color:#EAF3F5}
-button.pri,.seg button.on{background:#244A73;border-color:#78B0BE;color:#EAF3F5}
-.br i{background:linear-gradient(90deg,#244A73,#78B0BE)}
-footer,.sub{color:#9db8c4}
+/* Parisian Dawn 试点 2026-12-24（替代 Ocean Solitude，用户选定）：四色 --c1:#F8F2EC --c2:#D6A4A8 --c3:#5E758E --c4:#171C24；浅色组深色化适配——c4 为底、c3/c2/c1 低透明度做动态渐变氛围，数据区实底，涨跌色/橙色强调/数字不变 */
+:root{--c1:#F8F2EC;--c2:#D6A4A8;--c3:#5E758E;--c4:#171C24;--bg:#171C24;--card:#1D232E;--line:rgba(214,164,168,.26);--sub:#B9A8AC;--acc:#D6A4A8;--bar:#D6A4A8}
+body{background:#171C24;color:#F8F2EC;position:relative}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(900px 460px at 85% -5%,rgba(214,164,168,.22),transparent 60%),radial-gradient(760px 520px at 8% 108%,rgba(94,117,142,.30),transparent 62%),radial-gradient(520px 340px at 55% 42%,rgba(248,242,236,.06),transparent 65%),linear-gradient(160deg,#171C24 0%,#232B38 42%,#2E3A4A 74%,#241E26 100%);background-size:140% 140%,140% 140%,140% 140%,180% 180%;animation:parisian-dawn 26s ease-in-out infinite alternate}
+@keyframes parisian-dawn{0%{background-position:0% 0%,100% 100%,50% 50%,0% 0%}100%{background-position:100% 60%,0% 20%,30% 80%,100% 100%}}
+@media (prefers-reduced-motion:reduce){body::before{animation:none}}
+h1{color:#F8F2EC}h2{color:#EAD9DB}
+.m,.note,.tw{background:rgba(29,35,46,.94);border-color:rgba(214,164,168,.28);box-shadow:0 6px 24px rgba(0,0,0,.38)}
+table{background:#1D232E}th{background:#232B38;color:#B9A8AC}
+button,select,input,textarea{background:#1D232E;border-color:rgba(214,164,168,.34);color:#F8F2EC}
+button.pri,.seg button.on{background:#5E758E;border-color:#D6A4A8;color:#F8F2EC}
+.br i{background:linear-gradient(90deg,#5E758E,#D6A4A8)}
+footer,.sub{color:#B9A8AC}
 </style>
 <style>/* warm-dense 2026-12-20 */body{font-family:ui-monospace,Menlo,'PingFang SC',monospace!important}div,button,section,table,input,select{border-radius:3px!important}td,th{padding-top:4px!important;padding-bottom:4px!important}</style></head>
 <body>
