@@ -137,7 +137,19 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 .fp-empty{color:var(--muted);padding:26px;text-align:center;line-height:1.8}
 .fp-empty a{color:#e8a33c}
 </style>
-<style>/* warm-dense 2026-12-20 */body{font-family:ui-monospace,Menlo,'PingFang SC',monospace!important}div,button,section,table,input,select{border-radius:3px!important}td,th{padding-top:4px!important;padding-bottom:4px!important}</style><style>/* layout-tighten 2026-12-20 */#chartBox.sub1{height:clamp(460px,64vh,780px)!important}#chartBox.sub2{height:clamp(560px,76vh,920px)!important}#pos{padding:2px 14px 12px!important}.pos-h{padding:8px 0 6px!important;gap:8px 18px!important}.sum{margin-bottom:6px!important;gap:4px 20px!important}</style><style>/* fill-viewport 2026-12-20 */#chartBox.sub1,#chartBox.sub2,#chartBox.sub3{height:clamp(520px,calc(100vh - 188px),980px)!important}@media(max-width:760px){#chartBox.sub1{height:72vh!important}#chartBox.sub2{height:82vh!important}#chartBox.sub3{height:92vh!important}}</style></head>
+<style>/* warm-dense 2026-12-20 */body{font-family:ui-monospace,Menlo,'PingFang SC',monospace!important}div,button,section,table,input,select{border-radius:3px!important}td,th{padding-top:4px!important;padding-bottom:4px!important}</style><style>/* layout-tighten 2026-12-20 */#chartBox.sub1{height:clamp(460px,64vh,780px)!important}#chartBox.sub2{height:clamp(560px,76vh,920px)!important}#pos{padding:2px 14px 12px!important}.pos-h{padding:8px 0 6px!important;gap:8px 18px!important}.sum{margin-bottom:6px!important;gap:4px 20px!important}</style><style>/* fill-viewport 2026-12-20 */#chartBox.sub1,#chartBox.sub2,#chartBox.sub3{height:clamp(520px,calc(100vh - 188px),980px)!important}@media(max-width:760px){#chartBox.sub1{height:72vh!important}#chartBox.sub2{height:82vh!important}#chartBox.sub3{height:92vh!important}}</style><style>/* Parisian Dawn 行情面板 2026-12-24（用户确认监控试点推所有面板）：--c1:#F8F2EC --c2:#D6A4A8 --c3:#5E758E --c4:#171C24；深色化适配 c4 为底、卡片实底 #1D232E，三层 radial 光晕+linear 动态渐变（26s，reduced-motion 静止）垫外框/顶栏/工具栏氛围层，数据区实底；K线画布/表格行底/涨跌色/橙色强调/数字颜色不动 */
+:root{--c1:#F8F2EC;--c2:#D6A4A8;--c3:#5E758E;--c4:#171C24;--bg:#171C24;--panel:#1D232E;--panel2:#232B38;--hover:#2E3A4A;--line:rgba(214,164,168,.26);--muted:#B9A8AC;--dim:#9A8A90}
+body{background:#171C24;position:relative}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(900px 460px at 85% -5%,rgba(214,164,168,.22),transparent 60%),radial-gradient(760px 520px at 8% 108%,rgba(94,117,142,.30),transparent 62%),radial-gradient(520px 340px at 55% 42%,rgba(248,242,236,.06),transparent 65%),linear-gradient(160deg,#171C24 0%,#232B38 42%,#2E3A4A 74%,#241E26 100%);background-size:140% 140%,140% 140%,140% 140%,180% 180%;animation:parisian-dawn 26s ease-in-out infinite alternate}
+@keyframes parisian-dawn{0%{background-position:0% 0%,100% 100%,50% 50%,0% 0%}100%{background-position:100% 60%,0% 20%,30% 80%,100% 100%}}
+@media (prefers-reduced-motion:reduce){body::before{animation:none}}
+header{background:linear-gradient(100deg,rgba(94,117,142,.34),rgba(23,28,36,.78) 46%,rgba(214,164,168,.26));border-bottom-color:rgba(214,164,168,.34);box-shadow:0 6px 24px rgba(0,0,0,.32)}
+.bar,.fp-bar{background:linear-gradient(100deg,rgba(94,117,142,.20),rgba(29,35,46,.72) 50%,rgba(214,164,168,.16));border-bottom:1px solid rgba(214,164,168,.18)}
+.wrap>section,#pos,main,#followPage{background:#1D232E}
+#watch,.wbar,.grp{background:#1D232E}
+footer{background:transparent;color:#B9A8AC}
+</style>
+</head>
 <body>
 <header id="hdr">
   <div class="hrow">
