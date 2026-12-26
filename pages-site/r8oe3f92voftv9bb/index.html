@@ -189,7 +189,7 @@ footer{background:transparent;color:#B9A8AC}
 </main>
 
 <section id="followPage" style="display:none">
-  <div class="fp-sub">跟单参考：评分分析建议跟的人（评分与真盈亏为 2026-11-18 至 12-18 结果，2026-12-18 评）。持仓标的价格图叠加其持仓均价，指标与行情页同算法。60 秒静默刷新（不重置滚动和图表缩放，可暂停），只看不动手，下单规则不变。</div>
+  <div class="fp-sub">跟单参考：评分分析建议跟的人（2026-12-26 深评+快速估分筛选五强）。持仓标的价格图叠加其持仓均价，指标与行情页同算法。60 秒静默刷新（不重置滚动和图表缩放，可暂停），只看不动手，下单规则不变。</div>
   <div id="fpWallets"></div>
   <div class="fp-bar">
     <span class="fp-sub" style="margin:0">K线周期</span>
@@ -2487,9 +2487,11 @@ const FOLLOW_ADDRS=null; /* 手机版从 localStorage mon.wallets 读名单 */
    WL.run(V2_CODE) MA/EMA 压力支撑带。图表复用 LightweightCharts。
    地址来源：电脑版由 FOLLOW_ADDRS 配置；手机版从同源 localStorage mon.wallets 读（导入链接同步），页面不写完整地址。 */
 const FP_META=[
- {l:"W16",t:"1725",s:7.7,pnl:"+62.7万",note:"首选 · 回撤仅4.3%"},
- {l:"W8",t:"0ab1",s:7.6,pnl:"+92.2万",note:"首选 · 美股多+HYPE空对冲"},
- {l:"W15",t:"4ce9",s:8.0,pnl:"+5.8万",note:"首选 · 盈亏比5.47"}
+ {l:"W7",t:"d29a",s:8.3,pnl:"近三月+2.6万",note:"跟单 · 回撤极小打法干净"},
+ {l:"W10",t:"ab6d",s:8.2,pnl:"近三月+167.6万",note:"跟单 · 低频近空仓最可跟"},
+ {l:"W16",t:"1725",s:7.7,pnl:"近三月+86.0万",note:"跟单 · 分散持仓"},
+ {l:"W21",t:"7b52",s:7.5,pnl:"近30天+51.1万",note:"跟单 · 仓位干净敞口0.9倍"},
+ {l:"W15",t:"4ce9",s:7.0,pnl:"近三月+26.8万",note:"跟单 · 分散多头"}
 ];
 const FP={cur:"W16",iv:"1h",timer:null,seq:0,open:false,paused:false,loading:false,ctx:"",cards:new Map()};
 const fpEl=id=>document.getElementById(id);
