@@ -113,10 +113,10 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 .fp-nav{display:inline-flex;gap:6px;margin-left:10px}
 .fp-nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 12px;cursor:pointer;font-size:13px}
 .fp-nav button.on{border-color:#e8a33c;color:#e8a33c}
-#followPage{padding:12px 14px 24px;max-width:1100px;margin:0 auto}
+#followPage{padding:12px 14px 24px;width:100%;max-width:none;margin:0;box-sizing:border-box}
 .fp-sub{color:var(--muted);font-size:12px;margin:2px 0 10px;line-height:1.6}
 #fpWallets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.fp-wbtn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 14px;cursor:pointer;text-align:left;font-size:14px}
+.fp-wbtn{flex:1 1 200px;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 14px;cursor:pointer;text-align:left;font-size:14px}
 .fp-wbtn.on{border-color:#e8a33c;box-shadow:0 0 0 1px #e8a33c}
 .fp-wbtn .fp-meta{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .fp-score{color:#e8a33c;font-weight:700}
@@ -129,7 +129,7 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 .fp-posline{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-bottom:8px}
 .fp-posline b{color:var(--text)}
 .fp-long{color:var(--up)!important}.fp-short{color:var(--down)!important}
-.fp-chart{height:260px;background:rgba(255,255,255,.015);border-radius:8px;overflow:hidden}
+.fp-chart{height:clamp(260px,42vh,460px);background:rgba(255,255,255,.015);border-radius:8px;overflow:hidden}
 .fp-ind{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:10px}
 .fp-ind>div{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:66px;box-sizing:border-box}
 .fp-it{color:var(--muted);font-size:12px}.fp-iv{font-size:15px;font-weight:600;margin-top:2px}
@@ -2624,7 +2624,7 @@ function fpUpdateChart(c,bars,entry){
   const lineData=arr=>bars.map((b,j)=>fpOk(arr[j])?{time:b.time,value:arr[j]}:{time:b.time});
   if(!c.chart||c.iv!==FP.iv){
     fpDisposeCard(c);c.chartEl.innerHTML="";
-    const chart=LightweightCharts.createChart(c.chartEl,{height:260,layout:{background:{color:"transparent"},textColor:"#8a8a8a",fontSize:11},
+    const chart=LightweightCharts.createChart(c.chartEl,{height:c.chartEl.clientHeight||260,layout:{background:{color:"transparent"},textColor:"#8a8a8a",fontSize:11},
       grid:{vertLines:{color:"rgba(122,111,97,.15)"},horzLines:{color:"rgba(122,111,97,.15)"}},
       timeScale:{visible:true,timeVisible:true,secondsVisible:false,borderColor:"#2a2a2a",tickMarkFormatter:(t,tt)=>{const d=new Date(t*1000),p=n=>String(n).padStart(2,'0');return tt<=2?`${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())}`:`${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`}},rightPriceScale:{borderColor:"#2a2a2a"}});
     c.chart=chart;c.iv=FP.iv;
@@ -2633,7 +2633,7 @@ function fpUpdateChart(c,bars,entry){
     c.smaS=chart.addSeries(LightweightCharts.LineSeries,{color:"#FF9800",lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
     c.cs.setData(candles);c.emaS.setData(lineData(ema20));c.smaS.setData(lineData(sma50));
     chart.timeScale().fitContent();
-    const ro=()=>{try{chart.applyOptions({width:c.chartEl.clientWidth})}catch(e){}};
+    const ro=()=>{try{chart.applyOptions({width:c.chartEl.clientWidth,height:c.chartEl.clientHeight})}catch(e){}};
     ro();
     if(window.ResizeObserver){c.ro=new ResizeObserver(ro);c.ro.observe(c.chartEl);}
   }else{
