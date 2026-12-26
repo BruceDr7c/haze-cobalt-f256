@@ -24,6 +24,21 @@ html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-
 body{padding-bottom:env(safe-area-inset-bottom)}
 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 button{font:inherit;color:inherit}
+/* 同名资产消歧搜索（2026-12-26 trend-workbench 借鉴3）：同名多市场分列+市场标签，不合并 */
+.wsrch{flex:1;min-width:0;margin-right:8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--text);padding:5px 9px;font-size:12px;outline:none}
+.wsrch:focus{border-color:var(--accent)}
+.sres{display:none;border-bottom:1px solid var(--line);background:#14181F}
+.sres.on{display:block}
+.sres .shead{padding:7px 14px 3px;color:var(--dim);font-size:11px}
+.srow{display:flex;align-items:center;gap:7px;padding:6px 14px;cursor:pointer}
+.srow:hover{background:var(--panel)}
+.srow .ssym{font-weight:650;min-width:52px}
+.srow .ssub{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtag{flex:none;display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;border:1px solid var(--line);color:var(--muted)}
+.mtag.xyz{color:#ffb59d;border-color:rgba(255,107,74,.55)}
+.mtag.main{color:#9fd8b4;border-color:rgba(52,184,134,.5)}
+.mtag.spot{color:#a9c6e8;border-color:rgba(94,140,200,.55)}
+.mtag.other{color:#d8c49a;border-color:rgba(216,196,154,.45)}
 .up{color:var(--up)} .down{color:var(--down)}
 .flash-up{animation:fu .6s} .flash-down{animation:fd .6s}
 @keyframes fu{from{background:var(--upbg)}to{background:transparent}}
@@ -605,8 +620,9 @@ function infoRace(body, signal){
 }
 const dexOf = c => c && c.includes(":") ? c.split(":")[0] : "";
 const allItems = WATCHLIST.flatMap(g=>g.items);
+const SRCH={idx:null,loading:null,q:""}; // 同名消歧搜索索引（见 renderWatch 后 SRCH 段）
 function itemKey(it){return it.label}
-function findItem(key){ if(!key) return null; return allItems.find(i=>i.label===key) || allItems.find(i=>i.coin===key) || (key.includes(":")||/^[A-Z0-9]+$/.test(key) ? {label:key.split(":").pop(),coin:key,name:dexOf(key)?"HL "+dexOf(key)+" dex":"HL 主 dex"} : null)}
+function findItem(key){ if(!key) return null; return allItems.find(i=>i.label===key) || allItems.find(i=>i.coin===key) || (SRCH.idx?(()=>{const e=SRCH.idx.find(x=>x.coin===key); return e?{label:e.sym,coin:e.coin,name:mktTag(e)[0]+" · "+e.sub}:null})():null) || (key.includes(":")||/^@[0-9]+$/.test(key)||/^[A-Z0-9]+$/.test(key) ? {label:key.split(":").pop(),coin:key,name:key[0]==="@"?"现货·代币":dexOf(key)?"HL "+dexOf(key)+" dex":"HL 主 dex"} : null)}
 allItems.forEach((it,i)=>it.idx=i);
 
 /* ================= 状态 ================= */
@@ -680,7 +696,7 @@ function applyWatchSort(){
 }
 function renderWatch(){
   const el=$("watch"); let h="";
-  h+=`<div class="wbar"><span title="涨跌幅口径：美股标的、QQQ、标普500 较美股前收（纽约 16:00 收盘）；BTC、ETH 等加密币较 UTC 0 点（北京 8:00）；黄金、原油、美债10Y 较 HL 日线前收；美元指数较前收。带「24h」标记的表示参照价还没取到，暂用 24 小时滚动。鼠标停在数字上可看具体参照点。" style="margin-right:auto;font-size:11px;color:var(--dim);cursor:help">涨跌口径 ⓘ</span><button type="button" id="wSort" class="wsort" data-mode="${S.sort}">${SORT_LABEL[S.sort]}</button></div>`;
+  h+=`<div class="wbar"><input type="search" id="wSrch" class="wsrch" placeholder="搜索资产（同名分市场）" autocomplete="off" spellcheck="false"><span title="涨跌幅口径：美股标的、QQQ、标普500 较美股前收（纽约 16:00 收盘）；BTC、ETH 等加密币较 UTC 0 点（北京 8:00）；黄金、原油、美债10Y 较 HL 日线前收；美元指数较前收。带「24h」标记的表示参照价还没取到，暂用 24 小时滚动。鼠标停在数字上可看具体参照点。" style="margin-right:auto;font-size:11px;color:var(--dim);cursor:help">涨跌口径 ⓘ</span><button type="button" id="wSort" class="wsort" data-mode="${S.sort}">${SORT_LABEL[S.sort]}</button></div><div class="sres" id="sRes"></div>`;
   for(const g of WATCHLIST){
     h+=`<div class="grp">${g.group}</div>`;
     for(const it of g.items){
@@ -692,12 +708,93 @@ function renderWatch(){
     }
   }
   el.innerHTML=h;
-  syncSortBtn();
+  syncSortBtn(); bindSrch();
   $("wSort").onclick=cycleSort;
   el.querySelectorAll(".row:not(.na)").forEach(r=>r.onclick=()=>select(r.dataset.k));
   if(!(window.HL_CFG&&HL_CFG.mobile)) el.querySelectorAll(".row:not(.na)").forEach(r=>{ let ht; // 鼠标停留 60ms 就预取，点下去时数据多半已到
     r.onmouseenter=()=>{ clearTimeout(ht); ht=setTimeout(()=>pfHover(r.dataset.k),60); }; r.onmouseleave=()=>clearTimeout(ht); });
   applyWatchSort();
+}
+/* ================= 同名资产消歧搜索（2026-12-26 trend-workbench 借鉴3） =================
+   原面板只有自选列表、无搜索，同名资产（如 SPCX/ANT 现货代币 vs xyz 永续、GOOGL 跨多个 dex）
+   无从区分。搜索索引 = 全部 perp dex 的 meta + 现货 spotMeta（首次聚焦搜索框时拉取并缓存），
+   同名多条分列不合并，每条标市场：xyz永续·美股映射 / 主区永续·代币 / 现货·代币 / 其他 dex 永续。
+   近名别名：GOOG→GOOGL、QQQ→XYZ100(纳指100)+现货QQQ、SPY→SP500(标普500)+现货SPY。 */
+const SRCH_ALIAS={GOOG:["GOOGL"],QQQ:["XYZ100"],SPY:["SP500"],"标普500":["SP500"],"纳指":["XYZ100"],"纳指100":["XYZ100"]};
+function mktTag(e){
+  if(e.spot) return ["现货·代币","spot"];
+  const d=dexOf(e.coin);
+  if(!d) return ["主区永续·代币","main"];
+  if(d==="xyz"){
+    if(e.sym==="SP500"||e.sym==="XYZ100") return ["xyz永续·指数映射","xyz"];
+    if(typeof NONEQ_XYZ!=="undefined"&&NONEQ_XYZ.test(e.coin)) return ["xyz永续·商品/外汇映射","xyz"];
+    return ["xyz永续·美股映射","xyz"];
+  }
+  return [d+"永续","other"];
+}
+async function loadSrchIdx(){
+  if(SRCH.idx) return SRCH.idx;
+  if(SRCH.loading) return SRCH.loading;
+  SRCH.loading=(async()=>{
+    const out=[], seen=new Set();
+    const watchName={}; allItems.forEach(it=>{ if(it.coin) watchName[it.coin]=it; });
+    let dexs=["","xyz"];
+    try{ const pd=await info({type:"perpDexs"}); dexs=pd.map(x=>x?x.name:""); }catch(e){}
+    await Promise.all(dexs.map(async d=>{
+      try{
+        const m=await info(d?{type:"meta",dex:d}:{type:"meta"});
+        for(const u of m.universe){
+          if(seen.has(u.name)) continue; seen.add(u.name);
+          const w=watchName[u.name];
+          out.push({sym:u.name.split(":").pop(),coin:u.name,spot:false,delisted:!!u.isDelisted,
+            sub:(w?(w.name+" · "):"")+u.name+(w?" · 自选":"")});
+        }
+      }catch(e){ console.warn("srch meta",d,e); }
+    }));
+    try{
+      const s=await info({type:"spotMeta"});
+      const toks={}; s.tokens.forEach(t=>toks[t.index]=t);
+      for(const u of s.universe){
+        const a=toks[u.tokens[0]], b=toks[u.tokens[1]];
+        if(!a||!b||b.name!=="USDC"||seen.has(u.name)) continue; seen.add(u.name);
+        out.push({sym:a.name,coin:u.name,spot:true,delisted:false,
+          sub:(a.fullName?a.fullName+" · ":"")+a.name+"/USDC 现货对 "+u.name});
+      }
+    }catch(e){ console.warn("srch spot",e); }
+    SRCH.idx=out; return out;
+  })().finally(()=>{ SRCH.loading=null; });
+  return SRCH.loading;
+}
+function srchRank(e,q,alias){
+  const sym=e.sym.toUpperCase();
+  let r = sym===q?0 : sym.startsWith(q)?1 : alias.includes(sym)?2 : sym.includes(q)?3 : 4;
+  const d=e.spot?3:(dexOf(e.coin)==="xyz"?0:dexOf(e.coin)===""?1:2);
+  return r*10+d;
+}
+async function runSrch(){
+  const box=$("sRes"); if(!box) return;
+  const q=SRCH.q.trim().toUpperCase();
+  if(!q){ box.className="sres"; box.innerHTML=""; return; }
+  box.className="sres on"; box.innerHTML=`<div class="shead">搜索中…（拉取全部市场索引）</div>`;
+  let idx;
+  try{ idx=await loadSrchIdx(); }catch(e){ box.innerHTML=`<div class="shead">索引拉取失败，请重试</div>`; return; }
+  if(SRCH.q.trim().toUpperCase()!==q) return; // 输入已变，丢弃旧结果
+  const alias=SRCH_ALIAS[q]||[];
+  const hits=idx.filter(e=>e.sym.toUpperCase().includes(q)||alias.includes(e.sym.toUpperCase())||(e.sub&&e.sub.toUpperCase().includes(q)))
+    .sort((a,b)=>srchRank(a,q,alias)-srchRank(b,q,alias)||a.coin.localeCompare(b.coin));
+  if(!hits.length){ box.innerHTML=`<div class="shead">无「${q}」相关资产（已查全部 perp dex + 现货）</div>`; return; }
+  const shown=hits.slice(0,30);
+  box.innerHTML=`<div class="shead">「${q}」共 ${hits.length} 条${hits.length>30?"，显示前 30":""} · 同名分列不合并，看市场标签区分</div>`
+    +shown.map(e=>{ const [lab,cls2]=mktTag(e);
+      return `<div class="srow" data-coin="${e.coin}" title="${e.sub}"><span class="ssym">${e.sym}</span><span class="mtag ${cls2}">${lab}</span><span class="ssub">${e.sub}${e.delisted?" · 已下架":""}</span></div>`; }).join("");
+  box.querySelectorAll(".srow").forEach(r=>r.onclick=()=>{ select(r.dataset.coin); loadCtx(); });
+}
+function bindSrch(){
+  const inp=$("wSrch"); if(!inp) return;
+  inp.value=SRCH.q;
+  inp.onfocus=()=>{ loadSrchIdx().catch(()=>{}); if(SRCH.q) runSrch(); };
+  inp.oninput=()=>{ SRCH.q=inp.value; runSrch(); };
+  if(SRCH.q) runSrch();
 }
 function css(k){return k.replace(/[^a-zA-Z0-9]/g,"_")}
 const lastShown={};
@@ -798,7 +895,9 @@ let ctxInflight=null;
 async function loadCtx(){
   if(ctxInflight) return ctxInflight;
   ctxInflight=(async()=>{
-    const dexs=[...new Set(allItems.filter(i=>i.coin).map(i=>dexOf(i.coin)).concat(dexOf((findItem(S.sel)||{}).coin||"")))];
+    const selCoin=(findItem(S.sel)||{}).coin||"";
+    const dexs=[...new Set(allItems.filter(i=>i.coin).map(i=>dexOf(i.coin)).concat(selCoin&&selCoin[0]!=="@"?dexOf(selCoin):[]))];
+    if(selCoin&&selCoin[0]==="@"){ try{ const [sm,sc]=await info({type:"spotMetaAndAssetCtxs"}); sm.universe.forEach((u,i)=>{ if(sc[i]) S.ctx[u.name]=Object.assign({},sc[i]); }); }catch(e){ console.warn("spot ctx",e); } }
     await Promise.all(dexs.map(async d=>{
       try{
         const body=d?{type:"metaAndAssetCtxs",dex:d}:{type:"metaAndAssetCtxs"};
