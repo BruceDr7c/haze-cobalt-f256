@@ -917,6 +917,36 @@ async function yf(sym,interval,range){
   const j=await r.json(); const res=j.chart&&j.chart.result&&j.chart.result[0];
   if(!res) throw new Error("无数据"); return res;
 }
+/* DXY K线备用：东财 push2his(secid=100.UDI,CORS回显Origin,时通时断重试2次)→新浪日K JSONP(字段 date,open,low,high,close) */
+async function dxyBars(iv){
+  const klt={"15m":15,"1h":60,"4h":60,"1d":101,"1w":102}[iv];
+  for(let a=0;a<2;a++){
+    try{
+      const r=await fetch(`https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=100.UDI&klt=${klt}&fqt=0&lmt=1000&end=20500101&fields1=f1&fields2=f51,f52,f53,f54,f55,f56`);
+      const j=await r.json(), ks=j&&j.data&&j.data.klines;
+      if(ks&&ks.length>10) return ks.map(s=>{const f=s.split(","),d=f[0].split(/[- :]/).map(Number);
+        return {time:Date.UTC(d[0],d[1]-1,d[2],d[3]||0,d[4]||0)/1000,open:+f[1],close:+f[2],high:+f[3],low:+f[4],vol:+f[5]||0};}).filter(b=>b.close>0);
+    }catch(_){}
+    await new Promise(r=>setTimeout(r,800));
+  }
+  const raw=await new Promise((res,rej)=>{
+    const v="__dxyk"+Date.now(), sc=document.createElement("script");
+    const to=setTimeout(()=>{sc.remove();rej(new Error("新浪K线超时"))},12000);
+    sc.onload=()=>{clearTimeout(to);sc.remove();res(window[v]);delete window[v];};
+    sc.onerror=()=>{clearTimeout(to);sc.remove();rej(new Error("新浪K线加载失败"));};
+    sc.src=`https://vip.stock.finance.sina.com.cn/forex/api/jsonp.php/var%20${v}=/NewForexService.getDayKLine?symbol=DINIW`;
+    document.head.appendChild(sc);
+  });
+  if(typeof raw!=="string"||!raw.includes(",")) throw new Error("新浪K线无数据");
+  let bars=raw.split("|").map(s=>{const f=s.split(","),d=f[0].split("-").map(Number);
+    return {time:Date.UTC(d[0],d[1]-1,d[2])/1000,open:+f[1],low:+f[2],high:+f[3],close:+f[4],vol:0};}).filter(b=>b.close>0).slice(-1500);
+  if(iv==="1w"){ const out=[]; for(const b of bars){ const dt=new Date(b.time*1000), dow=(dt.getUTCDay()+6)%7, mon=b.time-dow*86400;
+      const cur=out[out.length-1];
+      if(!cur||cur.time!==mon) out.push({time:mon,open:b.open,high:b.high,low:b.low,close:b.close,vol:0});
+      else{cur.high=Math.max(cur.high,b.high);cur.low=Math.min(cur.low,b.low);cur.close=b.close;} }
+    bars=out; }
+  return bars;
+}
 async function loadExtQuotes(){
   if(IS_FILE){refreshAllRows();return;}
   await Promise.all(allItems.filter(i=>i.ext).map(async it=>{
@@ -1466,8 +1496,15 @@ async function loadCandles(){
       clearData(); chartMsg("加载中…");
       if(IS_FILE) throw new Error("外部行情需用「打开面板.command」启动后才能加载");
       const map={"15m":["15m","60d"],"1h":["60m","730d"],"4h":["60m","730d"],"1d":["1d","10y"],"1w":["1wk","10y"]}[S.iv];
-      const r=await yf(it.ext,map[0],map[1]), q=r.indicators.quote[0];
-      let bars=r.timestamp.map((t,i)=>({time:t+TZ_SHIFT,open:q.open[i],high:q.high[i],low:q.low[i],close:q.close[i],vol:q.volume[i]||0})).filter(b=>b.close!=null&&b.open!=null);
+      let bars;
+      try{
+        const r=await yf(it.ext,map[0],map[1]), q=r.indicators.quote[0];
+        bars=r.timestamp.map((t,i)=>({time:t+TZ_SHIFT,open:q.open[i],high:q.high[i],low:q.low[i],close:q.close[i],vol:q.volume[i]||0})).filter(b=>b.close!=null&&b.open!=null);
+      }catch(e){
+        // K线备用链（2026-12-29加）：手机版api/yf在Pages上404、电脑版Yahoo403时，DXY走东财push2his K线→新浪日K(JSONP)，不再整图404
+        if(it.ext!=="DXY") throw e;
+        bars=await dxyBars(S.iv);
+      }
       if(S.iv==="4h") bars=aggregate(bars,14400);
       if(!alive()) return;
       S.loading=false; S.dec=null; showBars(mergeBars(bars),false); markUpd(); kickSideLoads();
