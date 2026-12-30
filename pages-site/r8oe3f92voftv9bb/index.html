@@ -204,7 +204,7 @@ footer{background:transparent;color:#B9A8AC}
 </main>
 
 <section id="followPage" style="display:none">
-  <div class="fp-sub">跟单参考：评分分析建议跟的人（2026-12-26 深评+快速估分筛选五强）。持仓标的价格图叠加其持仓均价，指标与行情页同算法。60 秒静默刷新（不重置滚动和图表缩放，可暂停），只看不动手，下单规则不变。</div>
+  <div class="fp-sub">跟单参考：评分分析建议跟的人（2026-12-30 调整五强：删W7加入W17）。持仓标的价格图叠加其持仓均价，指标与行情页同算法。60 秒静默刷新（不重置滚动和图表缩放，可暂停），只看不动手，下单规则不变。</div>
   <div id="fpWallets"></div>
   <div class="fp-bar">
     <span class="fp-sub" style="margin:0">K线周期</span>
@@ -2658,7 +2658,7 @@ boot();
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
     rightPriceScale:{borderColor:"#2a2a2a",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
-  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=55").catch(()=>{});
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=56").catch(()=>{});
 })();
 </script>
 <script>
@@ -2669,11 +2669,11 @@ const FOLLOW_ADDRS=null; /* 手机版从 localStorage mon.wallets 读名单 */
    WL.run(V2_CODE) MA/EMA 压力支撑带。图表复用 LightweightCharts。
    地址来源：电脑版由 FOLLOW_ADDRS 配置；手机版从同源 localStorage mon.wallets 读（导入链接同步），页面不写完整地址。 */
 const FP_META=[
- {l:"W7",t:"d29a",s:8.3,pnl:"近三月+2.6万",note:"跟单 · 回撤极小打法干净"},
  {l:"W10",t:"ab6d",s:8.2,pnl:"近三月+167.6万",note:"跟单 · 低频近空仓最可跟"},
  {l:"W16",t:"1725",s:7.7,pnl:"近三月+86.0万",note:"跟单 · 分散持仓"},
  {l:"W21",t:"7b52",s:7.5,pnl:"近30天+51.1万",note:"跟单 · 仓位干净敞口0.9倍"},
- {l:"W15",t:"4ce9",s:7.0,pnl:"近三月+26.8万",note:"跟单 · 分散多头"}
+ {l:"W15",t:"4ce9",s:7.0,pnl:"近三月+26.8万",note:"跟单 · 分散多头"},
+ {l:"W17",t:"771d",s:6.0,pnl:"近三月+183.4万",note:"跟单 · 大资金现货对冲+永续空，仓位大参考性高"}
 ];
 const FP={cur:"W16",iv:"1h",timer:null,seq:0,open:false,paused:false,loading:false,ctx:"",cards:new Map()};
 const fpEl=id=>document.getElementById(id);
