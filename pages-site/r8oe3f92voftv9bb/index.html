@@ -498,9 +498,7 @@ const V2_CODE = "// MA/EMA 压力支撑带与买卖点提示  v2.1\n// 用 SMA�
    ext : 外部延迟行情（Yahoo 代码），需用启动器打开才能加载
    coin 和 ext 都为空 = HL 暂无该市场，灰显                  */
 const WATCHLIST = [
-  {group:"关注", items:[
-    {label:"BTC",   coin:"BTC",       name:"比特币"},
-    {label:"ETH",   coin:"ETH",       name:"以太坊"},
+  {group:"关注·股指", items:[
     {label:"AAPL",  coin:"xyz:AAPL",  name:"苹果"},
     {label:"NVDA",  coin:"xyz:NVDA",  name:"英伟达"},
     {label:"TSLA",  coin:"xyz:TSLA",  name:"特斯拉"},
@@ -515,8 +513,6 @@ const WATCHLIST = [
     {label:"CRCL",  coin:"xyz:CRCL",  name:"Circle"},
     {label:"SNDK",  coin:"xyz:SNDK",  name:"闪迪"},
     {label:"MSTR",  coin:"xyz:MSTR",  name:"Strategy"},
-    {label:"ZEC", coin:"ZEC", name:"Zcash"},
-    {label:"HYPE", coin:"HYPE", name:"Hyperliquid"},
     {label:"SKHYNIX", coin:"xyz:SKHX", name:"SK 海力士 · HL SKHX"},
     {label:"SAMSUNG", coin:"xyz:SMSN", name:"三星 · HL SMSN"},
     {label:"KORU", coin:"xyz:KORU", name:"韩国 3 倍做多 ETF"},
@@ -543,6 +539,45 @@ const WATCHLIST = [
     {label:"NFLX", coin:"xyz:NFLX", name:"奈飞"},
     {label:"SHAZ", coin:"xyz:SHAZ", name:"SharonAI"},
     {label:"BE", coin:"xyz:BE", name:"布鲁姆能源"},
+  ]},
+  {group:"关注·加密", items:[
+    {label:"BTC",   coin:"BTC",       name:"比特币"},
+    {label:"ETH",   coin:"ETH",       name:"以太坊"},
+    {label:"ZEC", coin:"ZEC", name:"Zcash"},
+    {label:"HYPE", coin:"HYPE", name:"Hyperliquid"},
+  ]},
+  {group:"xyz股指", items:[
+    {label:"IREN", coin:"xyz:IREN", name:"IREN"},
+    {label:"PURRDAT", coin:"xyz:PURRDAT", name:"PURRDAT"},
+    {label:"SOXS", coin:"xyz:SOXS", name:"半导体3倍做空ETF"},
+    {label:"CXMT", coin:"xyz:CXMT", name:"长鑫存储"},
+    {label:"MINIMAX", coin:"xyz:MINIMAX", name:"MiniMax"},
+    {label:"USAR", coin:"xyz:USAR", name:"USA Rare Earth"},
+    {label:"UNITREE", coin:"xyz:UNITREE", name:"宇树科技"},
+    {label:"ZHIPU", coin:"xyz:ZHIPU", name:"智谱"},
+    {label:"GOPRO", coin:"io:GPRO", name:"GoPro · HL io"},
+    {label:"KIOXIA", coin:"xyz:KIOXIA", name:"铠侠"},
+    {label:"PLTR", coin:"xyz:PLTR", name:"Palantir"},
+    {label:"NET", coin:"xyz:NET", name:"Cloudflare"},
+    {label:"TSM", coin:"xyz:TSM", name:"台积电"},
+  ]},
+  {group:"加密", items:[
+    {label:"SOL", coin:"SOL", name:"Solana"},
+    {label:"PUMP", coin:"PUMP", name:"Pump.fun"},
+    {label:"NEAR", coin:"NEAR", name:"NEAR"},
+    {label:"LIT", coin:"LIT", name:"Lighter"},
+    {label:"VVV", coin:"VVV", name:"Venice"},
+    {label:"STRK", coin:"STRK", name:"Starknet"},
+    {label:"XRP", coin:"XRP", name:"瑞波"},
+    {label:"DOGE", coin:"DOGE", name:"狗狗币"},
+    {label:"XMR", coin:"XMR", name:"门罗币"},
+    {label:"UNI", coin:"UNI", name:"Uniswap"},
+    {label:"ENA", coin:"ENA", name:"Ethena"},
+    {label:"ONDO", coin:"ONDO", name:"Ondo"},
+    {label:"TAO", coin:"TAO", name:"Bittensor"},
+    {label:"ADA", coin:"ADA", name:"卡尔达诺"},
+    {label:"WLD", coin:"WLD", name:"Worldcoin"},
+    {label:"AAVE", coin:"AAVE", name:"Aave"},
   ]},
   {group:"宏观", items:[
     {label:"标普500",  coin:"xyz:SP500", name:"S&P500 · HL SP500"},
@@ -673,7 +708,7 @@ function applyWatchSort(){
     const insertBefore=n;
     let ordered;
     if(mode==="default"){
-      const gdef=WATCHLIST.find(x=>x.group===g.textContent);
+      const gdef=WATCHLIST.find(x=>x.group===(g.dataset.g||g.textContent));
       const order=gdef?gdef.items.map(itemKey):[];
       const idx=k=>{ const i=order.indexOf(k); return i<0?999:i; };
       ordered=rows.slice().sort((a,b)=>idx(a.dataset.k)-idx(b.dataset.k));
@@ -697,12 +732,14 @@ function applyWatchSort(){
 function renderWatch(){
   const el=$("watch"); let h="";
   h+=`<div class="wbar"><input type="search" id="wSrch" class="wsrch" placeholder="搜索资产（同名分市场）" autocomplete="off" spellcheck="false"><span title="涨跌幅口径：美股标的、QQQ、标普500 较美股前收（纽约 16:00 收盘）；BTC、ETH 等加密币较 UTC 0 点（北京 8:00）；黄金、原油、美债10Y 较 HL 日线前收；美元指数较前收。带「24h」标记的表示参照价还没取到，暂用 24 小时滚动。鼠标停在数字上可看具体参照点。" style="margin-right:auto;font-size:11px;color:var(--dim);cursor:help">涨跌口径 ⓘ</span><button type="button" id="wSort" class="wsort" data-mode="${S.sort}">${SORT_LABEL[S.sort]}</button></div><div class="sres" id="sRes"></div>`;
+  const folded=LS.get("wfold",{});
   for(const g of WATCHLIST){
-    h+=`<div class="grp">${g.group}</div>`;
+    const fd=!!folded[g.group];
+    h+=`<div class="grp${fd?" folded":""}" data-g="${g.group}" title="点击展开/收起"><span class="arr">▾</span>${g.group}（${g.items.length}）</div>`;
     for(const it of g.items){
       const k=itemKey(it), na=!it.coin&&!it.ext;
       const tag = it.ext ? `<span class="tag">外部</span>` : (g.group==="宏观" && it.coin ? `<span class="tag">HL</span>` : "");
-      h+=`<div class="row${na?" na":""}${k===S.sel?" sel":""}" data-k="${k}"${na?' title="HL 暂无该市场"':""}>
+      h+=`<div class="row${na?" na":""}${k===S.sel?" sel":""}${fd?" ghide":""}" data-k="${k}"${na?' title="HL 暂无该市场"':""}>
         <div class="sym">${it.label}${tag}</div><div class="px num" id="wp-${it.idx}">${na?"":"—"}</div>
         <div class="sub">${it.name||""}</div><div class="chg num" id="wc-${it.idx}"></div></div>`;
     }
@@ -711,6 +748,12 @@ function renderWatch(){
   syncSortBtn(); bindSrch();
   $("wSort").onclick=cycleSort;
   el.querySelectorAll(".row:not(.na)").forEach(r=>r.onclick=()=>select(r.dataset.k));
+  el.querySelectorAll(".grp").forEach(gr=>gr.onclick=()=>{
+    const fd=gr.classList.toggle("folded");
+    let n=gr.nextElementSibling;
+    while(n&&n.classList.contains("row")){ n.classList.toggle("ghide",fd); n=n.nextElementSibling; }
+    const st=LS.get("wfold",{}); st[gr.dataset.g]=fd; LS.set("wfold",st);
+  });
   if(!(window.HL_CFG&&HL_CFG.mobile)) el.querySelectorAll(".row:not(.na)").forEach(r=>{ let ht; // 鼠标停留 60ms 就预取，点下去时数据多半已到
     r.onmouseenter=()=>{ clearTimeout(ht); ht=setTimeout(()=>pfHover(r.dataset.k),60); }; r.onmouseleave=()=>clearTimeout(ht); });
   applyWatchSort();
@@ -2619,7 +2662,7 @@ boot();
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
     rightPriceScale:{borderColor:"#2a2a2a",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
-  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=27").catch(()=>{});
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=54").catch(()=>{});
 })();
 </script>
 <script>
