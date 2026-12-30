@@ -498,7 +498,7 @@ const V2_CODE = "// MA/EMA 压力支撑带与买卖点提示  v2.1\n// 用 SMA�
    ext : 外部延迟行情（Yahoo 代码），需用启动器打开才能加载
    coin 和 ext 都为空 = HL 暂无该市场，灰显                  */
 const WATCHLIST = [
-  {group:"关注·股指", items:[
+  {group:"xyz股指", items:[
     {label:"AAPL",  coin:"xyz:AAPL",  name:"苹果"},
     {label:"NVDA",  coin:"xyz:NVDA",  name:"英伟达"},
     {label:"TSLA",  coin:"xyz:TSLA",  name:"特斯拉"},
@@ -539,14 +539,6 @@ const WATCHLIST = [
     {label:"NFLX", coin:"xyz:NFLX", name:"奈飞"},
     {label:"SHAZ", coin:"xyz:SHAZ", name:"SharonAI"},
     {label:"BE", coin:"xyz:BE", name:"布鲁姆能源"},
-  ]},
-  {group:"关注·加密", items:[
-    {label:"BTC",   coin:"BTC",       name:"比特币"},
-    {label:"ETH",   coin:"ETH",       name:"以太坊"},
-    {label:"ZEC", coin:"ZEC", name:"Zcash"},
-    {label:"HYPE", coin:"HYPE", name:"Hyperliquid"},
-  ]},
-  {group:"xyz股指", items:[
     {label:"IREN", coin:"xyz:IREN", name:"IREN"},
     {label:"PURRDAT", coin:"xyz:PURRDAT", name:"PURRDAT"},
     {label:"SOXS", coin:"xyz:SOXS", name:"半导体3倍做空ETF"},
@@ -562,6 +554,10 @@ const WATCHLIST = [
     {label:"TSM", coin:"xyz:TSM", name:"台积电"},
   ]},
   {group:"加密", items:[
+    {label:"BTC",   coin:"BTC",       name:"比特币"},
+    {label:"ETH",   coin:"ETH",       name:"以太坊"},
+    {label:"ZEC", coin:"ZEC", name:"Zcash"},
+    {label:"HYPE", coin:"HYPE", name:"Hyperliquid"},
     {label:"SOL", coin:"SOL", name:"Solana"},
     {label:"PUMP", coin:"PUMP", name:"Pump.fun"},
     {label:"NEAR", coin:"NEAR", name:"NEAR"},
@@ -731,7 +727,7 @@ function applyWatchSort(){
 }
 function renderWatch(){
   const el=$("watch"); let h="";
-  h+=`<div class="wbar"><input type="search" id="wSrch" class="wsrch" placeholder="搜索资产（同名分市场）" autocomplete="off" spellcheck="false"><span title="涨跌幅口径：美股标的、QQQ、标普500 较美股前收（纽约 16:00 收盘）；BTC、ETH 等加密币较 UTC 0 点（北京 8:00）；黄金、原油、美债10Y 较 HL 日线前收；美元指数较前收。带「24h」标记的表示参照价还没取到，暂用 24 小时滚动。鼠标停在数字上可看具体参照点。" style="margin-right:auto;font-size:11px;color:var(--dim);cursor:help">涨跌口径 ⓘ</span><button type="button" id="wSort" class="wsort" data-mode="${S.sort}">${SORT_LABEL[S.sort]}</button></div><div class="sres" id="sRes"></div>`;
+  h+=`<div class="wbar"><input type="search" id="wSrch" class="wsrch" placeholder="搜索资产（同名分市场）" autocomplete="off" spellcheck="false"><button type="button" id="wSort" class="wsort" data-mode="${S.sort}">${SORT_LABEL[S.sort]}</button></div><div class="sres" id="sRes"></div>`;
   const folded=LS.get("wfold",{});
   for(const g of WATCHLIST){
     const fd=!!folded[g.group];
@@ -2662,7 +2658,7 @@ boot();
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
     rightPriceScale:{borderColor:"#2a2a2a",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
-  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=54").catch(()=>{});
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=55").catch(()=>{});
 })();
 </script>
 <script>
