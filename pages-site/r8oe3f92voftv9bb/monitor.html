@@ -165,12 +165,13 @@ async function getDexes(){
 var ACCTS=[],NOTES=[];
 async function loadHL(){
   var dexes=await getDexes(),tasks=[],idx=[];
-  WALLETS.forEach(function(w,wi){dexes.forEach(function(d){idx.push([wi,d]);tasks.push(function(){var b={type:"clearinghouseState",user:w.a};if(d)b.dex=d;return hlPost(b)})})});
+  WALLETS.forEach(function(w,wi){dexes.forEach(function(d){idx.push([wi,d]);tasks.push(function(){var b={type:"clearinghouseState",user:w.a};if(d)b.dex=d;return hlPost(b)})});idx.push([wi,"spot"]);tasks.push(function(){return hlPost({type:"spotClearinghouseState",user:w.a})})});
   var res=await pool(tasks,8);
-  var out=WALLETS.map(function(w){return{id:w.l,label:w.l+" …"+w.t,score:(typeof w.s==="number"?w.s:null),av:0,pos:[],bad:0,time:null}});
+  var out=WALLETS.map(function(w){return{id:w.l,label:w.l+" …"+w.t,score:(typeof w.s==="number"?w.s:null),av:0,cash:null,pos:[],bad:0,time:null}});
   var now=Date.now();
   res.forEach(function(s,i){
     var a=out[idx[i][0]],d=idx[i][1];
+    if(d==="spot"){if(s&&!s._err&&s.balances){a.cash=0;s.balances.forEach(function(b){if(b.coin==="USDC")a.cash=parseFloat(b.total)||0})}return}
     if(!s||s._err||!s.marginSummary){a.bad++;return}
     a.time=now;a.av+=parseFloat(s.marginSummary.accountValue)||0;
     (s.assetPositions||[]).forEach(function(ap){
@@ -196,7 +197,7 @@ async function refresh(){
 }
 
 /* ---------- 渲染 ---------- */
-function catOf(a){if(a.score==null)return "none";return a.score>6?"hi":a.score<6?"watch":"none"}
+function catOf(a){if(a.score==null)return "none";return a.score>=6?"hi":"watch"}
 function scoped(){return ACCTS.filter(function(a){return ST.cat==="all"||catOf(a)===ST.cat})}
 function badge(a){if(!a||a.score==null)return "";var c=catOf(a);return '<span class="badge '+c+'">'+(c==="hi"?"★ ":"")+a.score.toFixed(1)+"分"+(c==="watch"?" · 观察池":"")+"</span>"}
 function flat(){
@@ -216,13 +217,13 @@ function render(){
   var H="";
   H+='<div class="metrics"><div class="m"><b>'+hold+' / '+sc.length+'</b><span>有持仓的账户</span></div><div class="m"><b>'+fl.length+'</b><span>持仓条数</span></div><div class="m"><b>'+ov.length+'</b><span>被 ≥2 个账户同时持有的标的</span></div><div class="m"><b class="'+(cf.length?"wn":"")+'">'+cf.length+'</b><span>其中多空分歧</span></div></div>';
   var nHi=ACCTS.filter(function(a){return catOf(a)==="hi"}).length,nWatch=ACCTS.filter(function(a){return catOf(a)==="watch"}).length;
-  if(nHi||nWatch)H+='<div class="bar"><span class="sub">评分分类（2026-12-18 评，10 分制）：</span><div class="seg">'+[["all","全部"],["hi","★ 高分标明（"+nHi+"）"],["watch","观察池（"+nWatch+"）"]].map(function(x){return'<button data-cat="'+x[0]+'" class="'+(ST.cat===x[0]?"on":"")+'">'+x[1]+'</button>'}).join("")+'</div><span class="sub">高于 6 分标 ★，低于 6 分进观察池</span></div>';
+  if(nHi||nWatch)H+='<div class="bar"><span class="sub">评分分类（2026-12-18 评，10 分制）：</span><div class="seg">'+[["all","全部"],["hi","★ 高分标明（"+nHi+"）"],["watch","观察池（"+nWatch+"）"]].map(function(x){return'<button data-cat="'+x[0]+'" class="'+(ST.cat===x[0]?"on":"")+'">'+x[1]+'</button>'}).join("")+'</div><span class="sub">6 分及以上标 ★，低于 6 分进观察池</span></div>';
   /* 概览 */
-  H+='<h2>账户概览</h2><div class="sub">账户价值是各 dex 子账户之和；名义是持仓价值；浮盈亏是未实现盈亏。</div><div class="tw"><table><thead><tr><th>账户</th><th>账户价值</th><th>总名义</th><th>多头名义</th><th>空头名义</th><th>净名义</th><th>浮盈亏</th><th>持仓数</th><th>数据时间</th></tr></thead><tbody>';
-  sc.forEach(function(a){
+  H+='<h2>账户概览</h2><div class="sub">账户概览始终显示全部监控钱包（评分筛选只影响下方汇总与明细）；永续权益是各 dex 子账户之和，现货现金为现货 USDC 余额（统一账户下与永续保证金可能重叠，两列不相加）；无持仓标「空仓」不隐藏。</div><div class="tw"><table><thead><tr><th>账户</th><th>永续权益</th><th>现货现金</th><th>总名义</th><th>多头名义</th><th>空头名义</th><th>净名义</th><th>浮盈亏</th><th>持仓数</th><th>数据时间</th></tr></thead><tbody>';
+  ACCTS.forEach(function(a){
     var lg=0,st=0,pl=0;a.pos.forEach(function(p){if(p.side>0)lg+=p.ntl;else st+=p.ntl;pl+=p.upnl});
     var okAcct=a.time!=null;
-    H+='<tr class="'+catOf(a)+'"><td>'+esc(a.label)+badge(a)+'</td>'+(okAcct?'<td>'+usd(a.av)+'</td><td>'+usd(lg+st)+'</td><td>'+usd(lg)+'</td><td>'+usd(st)+'</td><td>'+(lg-st>=0?"净多 ":"净空 ")+usd(Math.abs(lg-st))+'</td><td>'+pnl(pl)+'</td><td>'+(a.pos.length?a.pos.length:"空仓")+'</td><td>'+bj(new Date(a.time)).slice(11)+'</td>':'<td colspan="8" class="l sub">查不到</td>')+'</tr>';
+    H+='<tr class="'+catOf(a)+'"><td>'+esc(a.label)+badge(a)+'</td>'+(okAcct?'<td>'+usd(a.av)+'</td><td>'+(a.cash==null?"查不到":usd(a.cash))+'</td><td>'+usd(lg+st)+'</td><td>'+usd(lg)+'</td><td>'+usd(st)+'</td><td>'+(lg-st>=0?"净多 ":"净空 ")+usd(Math.abs(lg-st))+'</td><td>'+pnl(pl)+'</td><td>'+(a.pos.length?a.pos.length:"空仓")+'</td><td>'+bj(new Date(a.time)).slice(11)+'</td>':'<td colspan="9" class="l sub">查不到</td>')+'</tr>';
   });
   H+='</tbody></table></div>';
   /* 汇总 */
@@ -240,7 +241,7 @@ function render(){
   H+='<h2>持仓明细</h2><div class="sub">'+rows.length+' 条。点表头排序；强平价为接口返回值，没有返回的显示 —。</div>';
   H+='<div class="filters"><select id="fAcct"><option value="all">全部账户</option>'+sc.map(function(a){return'<option value="'+esc(a.id)+'"'+(ST.acct===a.id?" selected":"")+'>'+esc(a.label)+'</option>'}).join("")+'</select><select id="fSide"><option value="all"'+(ST.side==="all"?" selected":"")+'>多和空</option><option value="long"'+(ST.side==="long"?" selected":"")+'>只看多</option><option value="short"'+(ST.side==="short"?" selected":"")+'>只看空</option></select><input id="fQ" placeholder="标的，如 BTC、xyz:MU" value="'+esc(ST.q)+'"></div>';
   H+='<div class="tw"><table><thead><tr>'+th("acct","账户").replace('<th class="s"','<th class="s l"')+th("coin","标的").replace('<th class="s"','<th class="s l"')+'<th class="l">方向</th><th>数量</th>'+th("ntl","名义")+'<th>开仓价</th><th>现价</th>'+th("upnl","浮盈亏")+th("lev","杠杆")+'<th>强平价</th></tr></thead><tbody>'+rows.map(function(f){return'<tr class="'+catOf(f)+'"><td>'+esc(f.acct)+badge(f)+'</td><td class="l">'+esc(f.coin)+'</td><td class="l">'+side(f.side)+'</td><td>'+NFS.format(f.size)+'</td><td>'+usd(f.ntl)+'</td><td>'+px(f.entry)+'</td><td>'+px(f.mark)+'</td><td>'+pnl(f.upnl)+'</td><td>'+(f.lev==null?"—":f.lev+"x")+'</td><td>'+px(f.liq)+'</td></tr>'}).join("")+(rows.length?"":'<tr><td colspan="10" class="l sub">没有符合条件的持仓</td></tr>')+'</tbody></table></div>';
-  H+='<details style="margin-top:22px"><summary>说明</summary><p class="sub">HyperX 钱包每次读主 dex 和全部 HIP-3 dex（xyz、para、io 等），标的带前缀的是 HIP-3 股票/商品永续。现价取自持仓价值÷数量（标记价）。页面只读，不下单，不显示完整钱包地址。钱包评分为 2026-12-18 按 2026-11-18 至 12-18 交易数据评定（10 分制）：高于 6 分标 ★ 高分标明，低于 6 分进观察池，可用上方「评分分类」筛选。</p></details>';
+  H+='<details style="margin-top:22px"><summary>说明</summary><p class="sub">HyperX 钱包每次读主 dex 和全部 HIP-3 dex（xyz、para、io 等），标的带前缀的是 HIP-3 股票/商品永续。现价取自持仓价值÷数量（标记价）。页面只读，不下单，不显示完整钱包地址。钱包评分为 2026-12-18 按 2026-11-18 至 12-18 交易数据评定（10 分制）：6 分及以上标 ★ 高分标明，低于 6 分进观察池，可用上方「评分分类」筛选。</p></details>';
   $("app").innerHTML=H;
   bind();
 }

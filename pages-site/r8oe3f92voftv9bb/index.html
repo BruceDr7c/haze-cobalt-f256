@@ -133,7 +133,7 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 .fp-nav button.on{border-color:#e8a33c;color:#e8a33c}
 #followPage{padding:12px 14px 24px;width:100%;max-width:none;margin:0;box-sizing:border-box}
 .fp-sub{color:var(--muted);font-size:12px;margin:2px 0 10px;line-height:1.6}
-#fpWallets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:stretch;margin-bottom:10px}
+#fpWallets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:stretch;margin-bottom:10px}
 .fp-wbtn{height:100%;min-width:0;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 14px;cursor:pointer;text-align:left;font-size:14px;overflow-wrap:anywhere}
 @media(max-width:1100px){#fpWallets{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){#fpWallets{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -155,6 +155,17 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 .fp-it{color:var(--muted);font-size:12px}.fp-iv{font-size:15px;font-weight:600;margin-top:2px}
 .fp-id{color:var(--muted);font-size:12px;margin-top:2px;line-height:1.5;word-break:break-all}
 .fp-empty{color:var(--muted);padding:26px;text-align:center;line-height:1.8}
+.fp-orders{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.fp-orders h3{margin:0 0 8px;font-size:15px}
+.fp-orders .fp-ord-sub{color:var(--muted);font-size:12px;font-weight:400}
+.fp-ord-wrap{overflow-x:auto}
+.fp-ord-table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+.fp-ord-table th{color:var(--muted);font-weight:400;text-align:right;padding:4px 8px;border-bottom:1px solid var(--line)}
+.fp-ord-table th:first-child,.fp-ord-table td:first-child{text-align:left}
+.fp-ord-table td{text-align:right;padding:5px 8px;border-bottom:1px solid rgba(214,164,168,.12)}
+.fp-ord-none{color:var(--muted);font-size:13px;padding:6px 0}
+.fp-ord-badge{color:#e8a33c;font-size:12px}
+@media(max-width:620px){.fp-ord-table{font-size:12px}.fp-ord-table th,.fp-ord-table td{padding:4px 5px}}
 .fp-empty a{color:#e8a33c}
 </style>
 <style>/* warm-dense 2026-12-20 */body{font-family:ui-monospace,Menlo,'PingFang SC',monospace!important}div,button,section,table,input,select{border-radius:3px!important}td,th{padding-top:4px!important;padding-bottom:4px!important}</style><style>/* layout-tighten 2026-12-20 */#chartBox.sub1{height:clamp(460px,64vh,780px)!important}#chartBox.sub2{height:clamp(560px,76vh,920px)!important}#pos{padding:2px 14px 12px!important}.pos-h{padding:8px 0 6px!important;gap:8px 18px!important}.sum{margin-bottom:6px!important;gap:4px 20px!important}</style><style>/* fill-viewport 2026-12-20 */#chartBox.sub1,#chartBox.sub2,#chartBox.sub3{height:clamp(520px,calc(100vh - 188px),980px)!important}@media(max-width:760px){#chartBox.sub1{height:72vh!important}#chartBox.sub2{height:82vh!important}#chartBox.sub3{height:92vh!important}}</style><style>/* Parisian Dawn 行情面板 2026-12-24（用户确认监控试点推所有面板）：--c1:#F8F2EC --c2:#D6A4A8 --c3:#5E758E --c4:#171C24；深色化适配 c4 为底、卡片实底 #1D232E，三层 radial 光晕+linear 动态渐变（26s，reduced-motion 静止）垫外框/顶栏/工具栏氛围层，数据区实底；K线画布/表格行底/涨跌色/橙色强调/数字颜色不动 */
@@ -183,7 +194,7 @@ footer{background:transparent;color:#B9A8AC}
     <button id="symBtn" aria-label="切换标的"><span class="s" id="tSym">—</span><span class="car">▼</span></button>
     <div class="pxbox"><span class="big num" id="tPx">—</span><span class="bigchg num" id="tChg"></span></div>
   </div>
-  <div class="meta"><span id="tName"></span><span class="ver" style="margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap">版本 2.3</span><span class="fp-nav"><button type="button" data-fp-nav="market" class="on">行情</button><button type="button" data-fp-nav="follow">跟单参考</button></span><span class="status"><span class="dot" id="wsDot"></span><span id="wsTxt">连接中…</span><span id="upd"></span></span></div>
+  <div class="meta"><span id="tName"></span><span class="ver" style="margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap">版本 2.4 · 跟单三卡+挂单</span><span class="fp-nav"><button type="button" data-fp-nav="market" class="on">行情</button><button type="button" data-fp-nav="follow">跟单参考</button></span><span class="status"><span class="dot" id="wsDot"></span><span id="wsTxt">连接中…</span><span id="upd"></span></span></div>
 </header>
 
 <section id="watch" data-fp-hide></section>
@@ -209,13 +220,14 @@ footer{background:transparent;color:#B9A8AC}
 </main>
 
 <section id="followPage" style="display:none">
-  <div class="fp-sub">跟单参考：评分分析建议跟的人（2026-12-31 加入W12，六个：W10/W16/W21/W15/W17/W12）。持仓标的价格图叠加其持仓均价，指标与行情页同算法。60 秒静默刷新（不重置滚动和图表缩放，可暂停），只看不动手，下单规则不变。</div>
+  <div class="fp-sub">跟单参考：2026-12-31 用户定三个：W4/W10/W12（其余钱包保留监控列表浏览，等下次打分）。持仓标的价格图叠加其持仓均价，指标与行情页同算法。每钱包挂单逐笔显示（主市场+xyz/io/para）。60 秒静默刷新（不重置滚动和图表缩放，可暂停），只看不动手，下单规则不变。</div>
   <div id="fpWallets"></div>
   <div class="fp-bar">
     <span class="fp-sub" style="margin:0">K线周期</span>
     <div class="seg" id="fpIvSeg"><button type="button" data-iv="15m">15分</button><button type="button" data-iv="1h" class="on">1小时</button><button type="button" data-iv="4h">4小时</button><button type="button" data-iv="1d">日线</button></div>
     <span class="seg"><button type="button" id="fpPause">暂停刷新</button></span><span id="fpStatus"></span>
   </div>
+  <div id="fpOrders"></div>
   <div id="fpMain"><div class="fp-empty">点上方钱包查看持仓。</div></div>
 </section>
 <footer id="foot">数据：HL（Hyperliquid）公共接口。图表：TradingView Lightweight Charts™。仅供查看，不构成交易建议。 · <a href="monitor.html">监控面板</a></footer>
@@ -2670,25 +2682,22 @@ boot();
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
     rightPriceScale:{borderColor:"#2a2a2a",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
-  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=59").catch(()=>{});
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=62").catch(()=>{});
 })();
 </script>
 <script>
 const FOLLOW_ADDRS=null; /* 手机版从 localStorage mon.wallets 读名单 */
 /* ================= 跟单参考页 v3.1（2026-12-18 静默刷新修复） =================
-   选项为评分分析建议跟的 6 个钱包；指标复用行情页同源函数：
+   选项为跟单参考 3 个钱包（W4/W10/W12）；指标复用行情页同源函数：
    TV.stage / TV.atrMatrix / TV.calRsi、XIND.calc.sqzCalc/swingCalc/vcpCalc/vixCalc、
    WL.run(V2_CODE) MA/EMA 压力支撑带。图表复用 LightweightCharts。
    地址来源：电脑版由 FOLLOW_ADDRS 配置；手机版从同源 localStorage mon.wallets 读（导入链接同步），页面不写完整地址。 */
 const FP_META=[
+ {l:"W4",t:"fb67",s:5.3,pnl:"—",note:"跟单 · 2026-12-31加入，空仓现金为主"},
  {l:"W10",t:"ab6d",s:8.2,pnl:"近三月+167.6万",note:"跟单 · 低频近空仓最可跟"},
- {l:"W16",t:"1725",s:7.7,pnl:"近三月+86.0万",note:"跟单 · 分散持仓"},
- {l:"W21",t:"7b52",s:7.5,pnl:"近30天+51.1万",note:"跟单 · 仓位干净敞口0.9倍"},
- {l:"W15",t:"4ce9",s:7.0,pnl:"近三月+26.8万",note:"跟单 · 分散多头"},
- {l:"W17",t:"771d",s:6.0,pnl:"近三月+183.4万",note:"跟单 · 大资金现货对冲+永续空，仓位大参考性高"},
  {l:"W12",t:"6d77",s:6.4,pnl:"近三月约+312.6万",note:"跟单 · 大账户高频网格，人工难复制"}
 ];
-const FP={cur:"W16",iv:"1h",timer:null,seq:0,open:false,paused:false,loading:false,ctx:"",cards:new Map()};
+const FP={cur:"W10",iv:"1h",timer:null,seq:0,open:false,paused:false,loading:false,ctx:"",cards:new Map(),orders:{},ordHtml:""};
 const fpEl=id=>document.getElementById(id);
 const fpOk=v=>Number.isFinite(v);
 const fpEsc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -2711,7 +2720,7 @@ function fpRenderBtns(){
   const box=fpEl("fpWallets");
   if(!box.children.length){
     const ws=fpWallets();
-    box.innerHTML=ws.map(w=>`<button type="button" class="fp-wbtn" data-w="${w.l}"><b>${w.l}</b> <span class="fp-score">★ ${w.s}分</span><span class="fp-meta">真盈亏 ${w.pnl} · ${fpEsc(w.note)}${w.a?"":" · 未导入"}</span></button>`).join("");
+    box.innerHTML=ws.map(w=>`<button type="button" class="fp-wbtn" data-w="${w.l}"><b>${w.l}</b> <span class="fp-score">★ ${w.s}分</span><span class="fp-meta">真盈亏 ${w.pnl} · ${fpEsc(w.note)}${w.a?"":" · 未导入"}</span><span class="fp-meta fp-ord-badge" data-ord="${w.l}">挂单 查不到</span></button>`).join("");
     box.querySelectorAll("button").forEach(b=>b.onclick=()=>{FP.cur=b.dataset.w;fpRenderBtns();fpLoad(true);});
   }
   box.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.w===FP.cur));
@@ -2725,6 +2734,41 @@ function fpResetCards(msg){
   if(msg!=null)fpEl("fpMain").innerHTML=msg;
 }
 function fpKeepScroll(y){if(Math.abs(window.scrollY-y)>1)window.scrollTo(window.scrollX,y);}
+
+const FP_DEXES=["","xyz","io","para"];
+async function fpFetchOrders(ws){
+  const jobs=[];
+  ws.forEach(w=>{FP_DEXES.forEach(dex=>jobs.push((w.a?fpInfo({type:"frontendOpenOrders",user:w.a,...(dex?{dex}:{})}):Promise.reject(new Error("未导入"))).then(r=>({l:w.l,dex,orders:Array.isArray(r)?r:null})).catch(()=>({l:w.l,dex,orders:null}))));});
+  FP_DEXES.forEach(dex=>jobs.push(fpInfo({type:"allMids",...(dex?{dex}:{})}).then(r=>({mid:dex,mids:r||{}})).catch(()=>({mid:dex,mids:null}))));
+  const res=await Promise.all(jobs),mids={};let midFail=0;
+  res.forEach(r=>{if(r.mid!==undefined){if(r.mids)Object.assign(mids,r.mids);else midFail++;}});
+  const out={};
+  ws.forEach(w=>{out[w.l]={orders:[],failDex:[],midFail};});
+  res.forEach(r=>{if(r.l===undefined)return;if(r.orders)r.orders.forEach(o=>out[r.l].orders.push(o));else out[r.l].failDex.push(r.dex||"主市场");});
+  Object.values(out).forEach(v=>v.orders.sort((a,b)=>Math.abs((+b.sz||0)*(+b.limitPx||0))-Math.abs((+a.sz||0)*(+a.limitPx||0))));
+  return {out,mids};
+}
+function fpRenderOrders(w,data,mids){
+  const box=fpEl("fpOrders");if(!box)return;
+  document.querySelectorAll("[data-ord]").forEach(n=>{const d=FP.orders[n.dataset.ord];n.textContent=!d?"挂单 查不到":(d.failDex.length===FP_DEXES.length?"挂单 查不到":`挂单 ${d.orders.length} 笔${d.failDex.length?"（部分查不到）":""}`);});
+  let html;
+  if(!data||data.failDex.length===FP_DEXES.length){
+    html=`<section class="fp-orders"><h3>${w.l} 挂单</h3><div class="fp-ord-none">挂单查不到（接口失败或未导入名单），稍后自动重试。</div></section>`;
+  }else if(!data.orders.length){
+    html=`<section class="fp-orders"><h3>${w.l} 挂单 <span class="fp-ord-sub">主市场+xyz/io/para</span></h3><div class="fp-ord-none">无挂单${data.failDex.length?`（${data.failDex.join("/")} 查不到，其余无挂单）`:""}。</div></section>`;
+  }else{
+    const rows=data.orders.map(o=>{
+      const px=+o.limitPx,sz=Math.abs(+o.sz||0),notional=px*sz;
+      const mid=+(mids[o.coin]??mids[String(o.coin).split(":").pop()]);
+      const dist=fpOk(mid)&&mid>0&&fpOk(px)?((px/mid-1)*100):NaN;
+      const side=o.side==="B"?'<span class="fp-long">买</span>':o.side==="A"?'<span class="fp-short">卖</span>':fpEsc(o.side||"查不到");
+      const tags=[o.reduceOnly?"只减仓":"",o.isTrigger?"触发单":"",o.orderType&&o.orderType!=="Limit"?fpEsc(o.orderType):""].filter(Boolean).join(" · ");
+      return `<tr><td>${fpEsc(o.coin)}</td><td>${side}</td><td>${fpPx(px)}</td><td>${fpNum(sz,4)}</td><td>${fpUsd(notional)}</td><td>${fpOk(dist)?(dist>=0?"+":"")+dist.toFixed(2)+"%":"查不到"}</td><td>${tags||"—"}</td></tr>`;
+    }).join("");
+    html=`<section class="fp-orders"><h3>${w.l} 挂单 ${data.orders.length} 笔 <span class="fp-ord-sub">主市场+xyz/io/para · 距现价为限价相对中间价${data.failDex.length?` · ${data.failDex.join("/")} 查不到`:""}</span></h3><div class="fp-ord-wrap"><table class="fp-ord-table num"><thead><tr><th>标的</th><th>方向</th><th>限价</th><th>数量</th><th>名义额</th><th>距现价</th><th>标注</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  }
+  if(html!==FP.ordHtml){FP.ordHtml=html;box.innerHTML=html;}
+}
 async function fpLoad(force){
   if(FP.paused&&!force){fpEl("fpStatus").textContent="已暂停刷新";return;}
   if(FP.loading&&!force)return;
@@ -2740,14 +2784,19 @@ async function fpLoad(force){
   }
   if(!FP.cards.size)main.innerHTML=`<div class="fp-empty">正在查 ${w.l} 持仓…</div>`;
   try{
-    const states=await Promise.all(["","xyz"].map(dex=>fpInfo({type:"clearinghouseState",user:w.a,...(dex?{dex}:{})}).catch(()=>null)));
+    const [states,ordRes]=await Promise.all([
+      Promise.all(["","xyz"].map(dex=>fpInfo({type:"clearinghouseState",user:w.a,...(dex?{dex}:{})}).catch(()=>null))),
+      fpFetchOrders(ws).catch(()=>null)
+    ]);
     if(seq!==FP.seq)return;
+    if(ordRes){FP.orders=ordRes.out;fpRenderOrders(w,ordRes.out[w.l],ordRes.mids);}
+    else fpRenderOrders(w,null,{});
     let pos=[];
     states.forEach(st=>{((st&&st.assetPositions)||[]).forEach(p=>{const q=p.position;if(q&&+q.szi)pos.push(q);});});
     pos.sort((x,y)=>Math.abs(+y.positionValue||0)-Math.abs(+x.positionValue||0));
     const y=window.scrollY;
     if(!pos.length){
-      status.textContent="更新 "+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+      status.textContent=`${w.l} 无持仓 · 挂单 ${FP.orders[w.l]?FP.orders[w.l].orders.length:"查不到"} 笔 · 更新 `+new Date().toLocaleTimeString("zh-CN",{hour12:false});
       fpResetCards(`<div class="fp-empty">${w.l} 当前无持仓（主市场+xyz 都查了）。</div>`);
       fpKeepScroll(y);return;
     }
@@ -2760,7 +2809,7 @@ async function fpLoad(force){
       fpUpdateCard(c,q);
       if(main.children[i]!==c.el)main.insertBefore(c.el,main.children[i]||null);
     });
-    status.textContent=`${w.l} 共 ${pos.length} 个持仓 · 更新 `+new Date().toLocaleTimeString("zh-CN",{hour12:false})+(FP.paused?" · 已暂停":"");
+    status.textContent=`${w.l} 共 ${pos.length} 个持仓 · 挂单 ${FP.orders[w.l]?FP.orders[w.l].orders.length:"查不到"} 笔 · 更新 `+new Date().toLocaleTimeString("zh-CN",{hour12:false})+(FP.paused?" · 已暂停":"");
     fpKeepScroll(y);
     for(const q of pos){if(seq!==FP.seq)return;await fpFillCard(FP.cards.get(q.coin),q,seq);}
   }catch(e){
