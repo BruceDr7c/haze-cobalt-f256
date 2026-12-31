@@ -130,8 +130,10 @@ footer{padding:12px 12px 20px;color:var(--dim);font-size:11px}
 .fp-nav button.on{border-color:#e8a33c;color:#e8a33c}
 #followPage{padding:12px 14px 24px;width:100%;max-width:none;margin:0;box-sizing:border-box}
 .fp-sub{color:var(--muted);font-size:12px;margin:2px 0 10px;line-height:1.6}
-#fpWallets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.fp-wbtn{flex:1 1 200px;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 14px;cursor:pointer;text-align:left;font-size:14px}
+#fpWallets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:stretch;margin-bottom:10px}
+.fp-wbtn{height:100%;min-width:0;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 14px;cursor:pointer;text-align:left;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:1100px){#fpWallets{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){#fpWallets{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .fp-wbtn.on{border-color:#e8a33c;box-shadow:0 0 0 1px #e8a33c}
 .fp-wbtn .fp-meta{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .fp-score{color:#e8a33c;font-weight:700}
@@ -204,7 +206,7 @@ footer{background:transparent;color:#B9A8AC}
 </main>
 
 <section id="followPage" style="display:none">
-  <div class="fp-sub">跟单参考：评分分析建议跟的人（2026-12-30 调整五强：删W7加入W17）。持仓标的价格图叠加其持仓均价，指标与行情页同算法。60 秒静默刷新（不重置滚动和图表缩放，可暂停），只看不动手，下单规则不变。</div>
+  <div class="fp-sub">跟单参考：评分分析建议跟的人（2026-12-31 加入W12，六个：W10/W16/W21/W15/W17/W12）。持仓标的价格图叠加其持仓均价，指标与行情页同算法。60 秒静默刷新（不重置滚动和图表缩放，可暂停），只看不动手，下单规则不变。</div>
   <div id="fpWallets"></div>
   <div class="fp-bar">
     <span class="fp-sub" style="margin:0">K线周期</span>
@@ -2664,7 +2666,7 @@ boot();
 <script>
 const FOLLOW_ADDRS=null; /* 手机版从 localStorage mon.wallets 读名单 */
 /* ================= 跟单参考页 v3.1（2026-12-18 静默刷新修复） =================
-   选项为评分分析建议跟的 5 个钱包；指标复用行情页同源函数：
+   选项为评分分析建议跟的 6 个钱包；指标复用行情页同源函数：
    TV.stage / TV.atrMatrix / TV.calRsi、XIND.calc.sqzCalc/swingCalc/vcpCalc/vixCalc、
    WL.run(V2_CODE) MA/EMA 压力支撑带。图表复用 LightweightCharts。
    地址来源：电脑版由 FOLLOW_ADDRS 配置；手机版从同源 localStorage mon.wallets 读（导入链接同步），页面不写完整地址。 */
@@ -2673,7 +2675,8 @@ const FP_META=[
  {l:"W16",t:"1725",s:7.7,pnl:"近三月+86.0万",note:"跟单 · 分散持仓"},
  {l:"W21",t:"7b52",s:7.5,pnl:"近30天+51.1万",note:"跟单 · 仓位干净敞口0.9倍"},
  {l:"W15",t:"4ce9",s:7.0,pnl:"近三月+26.8万",note:"跟单 · 分散多头"},
- {l:"W17",t:"771d",s:6.0,pnl:"近三月+183.4万",note:"跟单 · 大资金现货对冲+永续空，仓位大参考性高"}
+ {l:"W17",t:"771d",s:6.0,pnl:"近三月+183.4万",note:"跟单 · 大资金现货对冲+永续空，仓位大参考性高"},
+ {l:"W12",t:"6d77",s:6.4,pnl:"近三月约+312.6万",note:"跟单 · 大账户高频网格，人工难复制"}
 ];
 const FP={cur:"W16",iv:"1h",timer:null,seq:0,open:false,paused:false,loading:false,ctx:"",cards:new Map()};
 const fpEl=id=>document.getElementById(id);
