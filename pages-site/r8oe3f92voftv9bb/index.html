@@ -194,7 +194,7 @@ footer{background:transparent;color:#B9A8AC}
     <button id="symBtn" aria-label="切换标的"><span class="s" id="tSym">—</span><span class="car">▼</span></button>
     <div class="pxbox"><span class="big num" id="tPx">—</span><span class="bigchg num" id="tChg"></span></div>
   </div>
-  <div class="meta"><span id="tName"></span><span class="ver" style="margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap">版本 2.5 · 画线跨周期同步</span><span class="fp-nav"><button type="button" data-fp-nav="market" class="on">行情</button><button type="button" data-fp-nav="follow">跟单参考</button></span><span class="status"><span class="dot" id="wsDot"></span><span id="wsTxt">连接中…</span><span id="upd"></span></span></div>
+  <div class="meta"><span id="tName"></span><span class="ver" style="margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap">版本 2.6 · 画线锚点时间对齐</span><span class="fp-nav"><button type="button" data-fp-nav="market" class="on">行情</button><button type="button" data-fp-nav="follow">跟单参考</button></span><span class="status"><span class="dot" id="wsDot"></span><span id="wsTxt">连接中…</span><span id="upd"></span></span></div>
 </header>
 
 <section id="watch" data-fp-hide></section>
@@ -2036,13 +2036,18 @@ const DRAW = (() => {
   function i2t(i){ const C=S.candles,n=C.length; if(!n) return null;
     if(i<=0) return C[0].time+i*ivs(); if(i>=n-1) return C[n-1].time+(i-n+1)*ivs();
     const lo=Math.floor(i),f=i-lo; return C[lo].time+f*(C[lo+1].time-C[lo].time); }
-  function t2x(t){ const i=t2i(t); if(i==null) return null; const x=chart.timeScale().logicalToCoordinate(i-R.offC); return x==null?null:x; }
+  /* logicalToCoordinate 对小数序号返回 0（LWC 5.3 实测）：锚点时间落在当前周期 K 线中间时
+     （如 4h 画的线切到 1d，t2i 为小数）整条线会塌到左边缘。改在相邻整数序号坐标间插值。 */
+  function t2x(t){ const i=t2i(t); if(i==null) return null; const ts=chart.timeScale(), l=i-R.offC, lo=Math.floor(l), f=l-lo;
+    const x0=ts.logicalToCoordinate(lo); if(x0==null) return null; if(!f) return x0;
+    const x1=ts.logicalToCoordinate(lo+1); return x1==null?x0:x0+(x1-x0)*f; }
   const p2y = p => { const y=cs.priceToCoordinate(p); return y==null?null:y; };
   const y2p = y => cs.coordinateToPrice(y);
   function x2i(x){ const l=chart.timeScale().coordinateToLogical(x); return l==null?null:l+R.offC; }
-  /* 把屏幕点转成锚点：时间吸附到最近一根 K 线；开了磁铁再把价格吸到该 K 线的开高低收里最近的一个 */
+  /* 把屏幕点转成锚点：时间保留点击的精确时刻（时间戳+价格），不吸附到整根 K 线起始时间，
+     否则大周期画的线切到小周期会错位最多一根大周期 K 线；开了磁铁只把价格吸到最近 K 线的开高低收 */
   function anchor(x,y,raw){
-    let i=x2i(x); if(i==null) return null; if(!raw) i=Math.round(i);
+    let i=x2i(x); if(i==null) return null;
     let p=y2p(y); if(p==null) return null;
     const b=S.candles[Math.round(i)];
     if(UI.magnet&&!raw&&b){ let best=null,bd=1e9; for(const v of [b.open,b.high,b.low,b.close]){ const yy=p2y(v); if(yy!=null&&Math.abs(yy-y)<bd){bd=Math.abs(yy-y);best=v;} } if(best!=null) p=best; }
@@ -2062,8 +2067,12 @@ const DRAW = (() => {
     ctx.fillStyle=bg; rrect(ctx,lx,y-h/2,w,h,3); ctx.fill(); ctx.fillStyle=fg; ctx.textBaseline="middle"; ctx.textAlign="left"; ctx.fillText(txt,lx+6,y+.5); return {x:lx,y:y-h/2,w,h}; }
   function seg(ctx,a,b){ ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); }
   function extend(a,b,W,H){ const dx=b.x-a.x, dy=b.y-a.y; if(Math.abs(dx)<1e-9&&Math.abs(dy)<1e-9) return b; const k=(W+H)*4/Math.hypot(dx,dy); return {x:b.x+dx*k,y:b.y+dy*k}; }
-  function chanGeo(P){ const [a,b,c]=P; const yl = c&&Math.abs(b.x-a.x)>1e-9 ? a.y+(c.x-a.x)*(b.y-a.y)/(b.x-a.x) : a.y; const dy=c?c.y-yl:0;
-    return {a,b,a2:{x:a.x,y:a.y+dy},b2:{x:b.x,y:b.y+dy},dy}; }
+  /* 平行通道第二边按价格偏移算（第三点价格 - 主线在该时刻的价格），不用屏幕像素偏移，
+     否则换周期价格轴缩放不同、通道宽度就变 */
+  function chanGeo(P,pts){ const [a,b,c]=P; let a2=a,b2=b,dy=0;
+    if(c&&pts&&pts[2]&&pts[1].t!==pts[0].t){ const off=pts[2].p-(pts[0].p+(pts[1].p-pts[0].p)*(pts[2].t-pts[0].t)/(pts[1].t-pts[0].t));
+      a2=XY({t:pts[0].t,p:pts[0].p+off})||a; b2=XY({t:pts[1].t,p:pts[1].p+off})||b; dy=a2.y-a.y; }
+    return {a,b,a2,b2,dy}; }
   /* 多头/空头：p[0]=入场(起始时间,入场价) p[1]=(结束时间,止盈价) p[2]=(结束时间,止损价) */
   function posGeo(d){ const e=XY(d.p[0]), t=XY(d.p[1]), s=XY(d.p[2]); if(!e||!t||!s) return null;
     return {x0:Math.min(e.x,t.x),x1:Math.max(e.x,t.x),xe:e.x,xr:t.x,ye:e.y,yt:t.y,ys:s.y}; }
@@ -2079,7 +2088,7 @@ const DRAW = (() => {
     else if(t==="vline"){ seg(ctx,{x:P[0].x,y:0},{x:P[0].x,y:H}); }
     else if(t==="rect"){ const x=Math.min(P[0].x,P[1].x),y=Math.min(P[0].y,P[1].y),w=Math.abs(P[1].x-P[0].x),h=Math.abs(P[1].y-P[0].y);
       ctx.fillStyle=alpha(c,.15); ctx.fillRect(x,y,w,h); ctx.strokeRect(x,y,w,h); }
-    else if(t==="channel"){ const g=chanGeo(P); seg(ctx,g.a,g.b);
+    else if(t==="channel"){ const g=chanGeo(P,d.p); seg(ctx,g.a,g.b);
       if(P[2]){ seg(ctx,g.a2,g.b2); ctx.fillStyle=alpha(c,.12); ctx.beginPath(); ctx.moveTo(g.a.x,g.a.y); ctx.lineTo(g.b.x,g.b.y); ctx.lineTo(g.b2.x,g.b2.y); ctx.lineTo(g.a2.x,g.a2.y); ctx.closePath(); ctx.fill();
         ctx.setLineDash([4,4]); ctx.lineWidth=1; seg(ctx,{x:g.a.x,y:g.a.y+g.dy/2},{x:g.b.x,y:g.b.y+g.dy/2}); ctx.setLineDash([]); } }
     else if(t==="path"||t==="brush"){ ctx.beginPath(); P.forEach((p,k)=>k?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.lineWidth=t==="brush"?(isSel?3:2):ctx.lineWidth; ctx.stroke(); if(t==="brush") handles=[]; }
@@ -2160,7 +2169,7 @@ const DRAW = (() => {
     if(t==="hray") return p.x>=P[0].x-tol&&Math.abs(p.y-P[0].y)<tol;
     if(t==="vline") return Math.abs(p.x-P[0].x)<tol;
     if(t==="path"||t==="brush"){ for(let k=1;k<P.length;k++) if(dseg(p,P[k-1],P[k])<tol) return true; return false; }
-    if(t==="channel"){ const g=chanGeo(P); return dseg(p,g.a,g.b)<tol||(P[2]&&(dseg(p,g.a2,g.b2)<tol||inPoly(p,[g.a,g.b,g.b2,g.a2]))); }
+    if(t==="channel"){ const g=chanGeo(P,d.p); return dseg(p,g.a,g.b)<tol||(P[2]&&(dseg(p,g.a2,g.b2)<tol||inPoly(p,[g.a,g.b,g.b2,g.a2]))); }
     if(t==="rect"||t==="prange"){ const x0=Math.min(P[0].x,P[1].x)-tol,x1=Math.max(P[0].x,P[1].x)+tol,y0=Math.min(P[0].y,P[1].y)-tol,y1=Math.max(P[0].y,P[1].y)+tol; return p.x>=x0&&p.x<=x1&&p.y>=y0&&p.y<=y1; }
     if(t==="fib"){ const x0=Math.min(P[0].x,P[1].x)-tol,x1=Math.max(P[0].x,P[1].x)+tol, ys=FIB.map(([L])=>p2y(d.p[1].p+(d.p[0].p-d.p[1].p)*L)).filter(v=>v!=null); return p.x>=x0&&p.x<=x1&&p.y>=Math.min(...ys)-tol&&p.y<=Math.max(...ys)+tol; }
     if(t==="text"){ const b=d._bb; return b&&p.x>=b.x-tol/2&&p.x<=b.x+b.w+tol/2&&p.y>=b.y-tol/2&&p.y<=b.y+b.h+tol/2; }
@@ -2232,7 +2241,7 @@ const DRAW = (() => {
     if(!st.block&&!st.draft) return;
     const p=local(e);
     if(st.drag){ const g=st.drag, d=g.d; if(!g.moved&&Math.hypot(p.x-g.x,p.y-g.y)<3) return; g.moved=true; clearTimeout(st.lp);
-      if(g.h<0){ const i=x2i(p.x), pr=y2p(p.y); if(i==null||pr==null) return; const di=d.t==="brush"?i-g.i:Math.round(i-g.i), dp=pr-g.pr;
+      if(g.h<0){ const i=x2i(p.x), pr=y2p(p.y); if(i==null||pr==null) return; const di=i-g.i, dp=pr-g.pr;
         d.p=g.orig.map(q=>({t:i2t(t2i(q.t)+di),p:q.p+dp})); }
       else { const a=anchor(p.x,p.y); if(!a) return;
         if(d.t==="long"||d.t==="short"){ const o=g.orig;
@@ -2695,7 +2704,7 @@ boot();
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
     rightPriceScale:{borderColor:"#2a2a2a",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
-  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=63").catch(()=>{});
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=64").catch(()=>{});
 })();
 </script>
 <script>
