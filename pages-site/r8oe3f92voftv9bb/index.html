@@ -194,7 +194,7 @@ footer{background:transparent;color:#B9A8AC}
     <button id="symBtn" aria-label="切换标的"><span class="s" id="tSym">—</span><span class="car">▼</span></button>
     <div class="pxbox"><span class="big num" id="tPx">—</span><span class="bigchg num" id="tChg"></span></div>
   </div>
-  <div class="meta"><span id="tName"></span><span class="ver" style="margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap">版本 2.4 · 跟单三卡+挂单</span><span class="fp-nav"><button type="button" data-fp-nav="market" class="on">行情</button><button type="button" data-fp-nav="follow">跟单参考</button></span><span class="status"><span class="dot" id="wsDot"></span><span id="wsTxt">连接中…</span><span id="upd"></span></span></div>
+  <div class="meta"><span id="tName"></span><span class="ver" style="margin-left:auto;font-size:10px;color:var(--dim);white-space:nowrap">版本 2.5 · 画线跨周期同步</span><span class="fp-nav"><button type="button" data-fp-nav="market" class="on">行情</button><button type="button" data-fp-nav="follow">跟单参考</button></span><span class="status"><span class="dot" id="wsDot"></span><span id="wsTxt">连接中…</span><span id="upd"></span></span></div>
 </header>
 
 <section id="watch" data-fp-hide></section>
@@ -1943,7 +1943,7 @@ async function loadCandlesQuiet(){ // 外部行情定时刷新，不重置视图
   const range=chart.timeScale().getVisibleLogicalRange(); await loadCandles(); if(range) chart.timeScale().setVisibleLogicalRange(range);
 }
 /* ================= 画图工具栏（TradingView 风格，叠加在主图 K 线上） =================
-   - 绘图锚定在「K 线时间 + 价格」上，缩放/平移/补历史时跟着走；按 标的|周期 存 localStorage：hlp.draw.<标的>|<周期>
+   - 绘图锚定在「K 线时间 + 价格」上，缩放/平移/补历史时跟着走；按标的共享存 localStorage：hlp.draw.<标的>（各周期共用一套，旧版各周期画线首次加载自动合并迁移）
    - 画法：两点工具可「点一下-再点一下」或「按住拖动」；折线逐点点击，双击（或再点最后一点 / 回车）结束
    - 选中后可拖动整体或拖端点；Delete/Backspace 删除；右键或长按（手机）弹出菜单：颜色 / 锁定 / 删除 */
 const DRAW = (() => {
@@ -2007,9 +2007,22 @@ const DRAW = (() => {
   const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const sel = () => st.items.find(d=>d.id===st.sel)||null;
   function sync(){
-    const key="draw."+S.sel+"|"+S.iv;
+    /* 画线按标的共享：同一标的 15m/1h/4h/1d/1w 共用一套（hlp.draw.<标的>），任一周期画/删/改全部周期同步。
+       首次加载某标的时把旧版各周期画线（hlp.draw.<标的>|<周期>）合并去重迁入共享键，迁完删旧键防删线复活。 */
+    const key="draw."+S.sel;
     if(key===st.key) return;
     st.key=key; const v=LS.get(key,[]); st.items=Array.isArray(v)?v.filter(d=>d&&T[d.t]&&Array.isArray(d.p)):[];
+    let migrated=false;
+    const seen=new Set(st.items.map(d=>d.id||JSON.stringify([d.t,d.p,d.c,d.txt||""])));
+    for(const [iv] of IVS){
+      const lk=key+"|"+iv, lv=LS.get(lk,null);
+      if(!Array.isArray(lv)) continue;
+      for(const d of lv){ if(!d||!T[d.t]||!Array.isArray(d.p)) continue;
+        const sig=d.id||JSON.stringify([d.t,d.p,d.c,d.txt||""]);
+        if(seen.has(sig)) continue; seen.add(sig); st.items.push(d); migrated=true; }
+      try{ localStorage.removeItem("hlp."+lk); }catch(e){}
+    }
+    if(migrated) save();
     st.sel=null; st.draft=null; st.ruler=null; st.drag=null; closeMenu();
   }
 
@@ -2285,7 +2298,7 @@ const DRAW = (() => {
       if(a==="magnet") UI.magnet=!UI.magnet;
       else if(a==="lock"){ UI.locked=!UI.locked; st.drag=null; }
       else if(a==="hide"){ UI.hidden=!UI.hidden; if(UI.hidden) st.sel=null; }
-      else if(a==="trash"){ sync(); if(st.items.length&&confirm(`删除 ${S.sel} ${S.iv} 上的全部 ${st.items.length} 个绘图？`)){ st.items=[]; st.sel=null; save(); } }
+      else if(a==="trash"){ sync(); if(st.items.length&&confirm(`删除 ${S.sel} 全部周期共享的全部 ${st.items.length} 个绘图？`)){ st.items=[]; st.sel=null; save(); } }
       else if(a==="fold"){ UI.collapsed=true; applyFold(); }
       saveUI(); renderTB(); req(); return; }
     const gi=+b.dataset.g, g=GROUPS[gi], t=gTool(gi), r=b.getBoundingClientRect();
@@ -2682,7 +2695,7 @@ boot();
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
     rightPriceScale:{borderColor:"#2a2a2a",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
-  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=62").catch(()=>{});
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=63").catch(()=>{});
 })();
 </script>
 <script>
