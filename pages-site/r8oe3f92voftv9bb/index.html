@@ -656,7 +656,7 @@ function infoRace(body, signal){
 }
 const dexOf = c => c && c.includes(":") ? c.split(":")[0] : "";
 const allItems = WATCHLIST.flatMap(g=>g.items);
-const SRCH={idx:null,loading:null,q:""}; // 同名消歧搜索索引（见 renderWatch 后 SRCH 段）
+const SRCH={idx:null,loading:null,q:"",at:0,failed:[]}; // 同名消歧搜索索引（见 renderWatch 后 SRCH 段）
 function itemKey(it){return it.label}
 function findItem(key){ if(!key) return null; return allItems.find(i=>i.label===key) || allItems.find(i=>i.coin===key) || (SRCH.idx?(()=>{const e=SRCH.idx.find(x=>x.coin===key); return e?{label:e.sym,coin:e.coin,name:mktTag(e)[0]+" · "+e.sub}:null})():null) || (key.includes(":")||/^@[0-9]+$/.test(key)||/^[A-Z0-9]+$/.test(key) ? {label:key.split(":").pop(),coin:key,name:key[0]==="@"?"现货·代币":dexOf(key)?"HL "+dexOf(key)+" dex":"HL 主 dex"} : null)}
 allItems.forEach((it,i)=>it.idx=i);
@@ -777,13 +777,17 @@ function mktTag(e){
   return [d+"永续","other"];
 }
 async function loadSrchIdx(){
-  if(SRCH.idx) return SRCH.idx;
+  // 索引完整且未过期(30分钟)才用缓存；残缺索引(有dex拉取失败)20秒冷却后自动重试补齐，
+  // 不把残缺结果冒充"已查全部"永久缓存(2026-12-31 crusoe搜不到根因:xyz meta被限频静默吞)。
+  if(SRCH.idx && !SRCH.failed.length && Date.now()-SRCH.at<30*60e3) return SRCH.idx;
+  if(SRCH.idx && SRCH.failed.length && Date.now()-SRCH.at<20e3) return SRCH.idx;
   if(SRCH.loading) return SRCH.loading;
   SRCH.loading=(async()=>{
-    const out=[], seen=new Set();
+    const out=[], seen=new Set(), failed=[];
     const watchName={}; allItems.forEach(it=>{ if(it.coin) watchName[it.coin]=it; });
     let dexs=["","xyz"];
-    try{ const pd=await info({type:"perpDexs"}); dexs=pd.map(x=>x?x.name:""); }catch(e){}
+    try{ const pd=await info({type:"perpDexs"}); dexs=pd.map(x=>x?x.name:""); }
+    catch(e){ failed.push("dex清单"); console.warn("srch perpDexs",e); }
     await Promise.all(dexs.map(async d=>{
       try{
         const m=await info(d?{type:"meta",dex:d}:{type:"meta"});
@@ -793,7 +797,7 @@ async function loadSrchIdx(){
           out.push({sym:u.name.split(":").pop(),coin:u.name,spot:false,delisted:!!u.isDelisted,
             sub:(w?(w.name+" · "):"")+u.name+(w?" · 自选":"")});
         }
-      }catch(e){ console.warn("srch meta",d,e); }
+      }catch(e){ failed.push(d||"主区"); console.warn("srch meta",d,e); }
     }));
     try{
       const s=await info({type:"spotMeta"});
@@ -804,8 +808,10 @@ async function loadSrchIdx(){
         out.push({sym:a.name,coin:u.name,spot:true,delisted:false,
           sub:(a.fullName?a.fullName+" · ":"")+a.name+"/USDC 现货对 "+u.name});
       }
-    }catch(e){ console.warn("srch spot",e); }
-    SRCH.idx=out; return out;
+    }catch(e){ failed.push("现货"); console.warn("srch spot",e); }
+    // 残缺时保留旧完整索引(若有)不降级；无旧索引才用残缺结果并标记failed供UI明示+自动重试
+    if(failed.length && SRCH.idx && !SRCH.failed.length){ SRCH.at=Date.now(); return SRCH.idx; }
+    SRCH.idx=out; SRCH.failed=failed; SRCH.at=Date.now(); return out;
   })().finally(()=>{ SRCH.loading=null; });
   return SRCH.loading;
 }
@@ -826,9 +832,10 @@ async function runSrch(){
   const alias=SRCH_ALIAS[q]||[];
   const hits=idx.filter(e=>e.sym.toUpperCase().includes(q)||alias.includes(e.sym.toUpperCase())||(e.sub&&e.sub.toUpperCase().includes(q)))
     .sort((a,b)=>srchRank(a,q,alias)-srchRank(b,q,alias)||a.coin.localeCompare(b.coin));
-  if(!hits.length){ box.innerHTML=`<div class="shead">无「${q}」相关资产（已查全部 perp dex + 现货）</div>`; return; }
+  const miss=SRCH.failed.length?`（索引不完整：${SRCH.failed.join("/")} 拉取失败，可能限频，结果可能缺失，稍后自动重试）`:"";
+  if(!hits.length){ box.innerHTML=`<div class="shead">无「${q}」相关资产${miss||"（已查全部 perp dex + 现货）"}</div>`; return; }
   const shown=hits.slice(0,30);
-  box.innerHTML=`<div class="shead">「${q}」共 ${hits.length} 条${hits.length>30?"，显示前 30":""} · 同名分列不合并，看市场标签区分</div>`
+  box.innerHTML=`<div class="shead">「${q}」共 ${hits.length} 条${hits.length>30?"，显示前 30":""} · 同名分列不合并，看市场标签区分${miss}</div>`
     +shown.map(e=>{ const [lab,cls2]=mktTag(e);
       return `<div class="srow" data-coin="${e.coin}" title="${e.sub}"><span class="ssym">${e.sym}</span><span class="mtag ${cls2}">${lab}</span><span class="ssub">${e.sub}${e.delisted?" · 已下架":""}</span></div>`; }).join("");
   box.querySelectorAll(".srow").forEach(r=>r.onclick=()=>{ select(r.dataset.coin); loadCtx(); });
@@ -2663,7 +2670,7 @@ boot();
   chart.applyOptions({handleScroll:{vertTouchDrag:false,horzTouchDrag:true,mouseWheel:true,pressedMouseMove:true},
     handleScale:{pinch:true,axisPressedMouseMove:{time:true,price:false},mouseWheel:true},
     rightPriceScale:{borderColor:"#2a2a2a",scaleMargins:{top:.18,bottom:.22}},layout:{fontSize:10},timeScale:{rightOffset:4}});
-  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=58").catch(()=>{});
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js?v=59").catch(()=>{});
 })();
 </script>
 <script>
